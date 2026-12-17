@@ -280,7 +280,7 @@ export function buildBundle(g, count, spec, ply, radial, { R = 1, light = [0, 0,
     // Which colours are common here: a patch of the blend, not the whole of it.
     const patch = hash(Math.floor(u0 * 2.63) * 12.99 + Math.floor(v0 * 3) * 78.23 + 3.1);
     const rgb = spec.colors[pick(spec.cum, clamp((1 - 0.9 * spec.patch) * rng() + 0.9 * spec.patch * patch + (rng() - 0.5) * 0.5 * spec.patch, 0, 0.9999))].rgb;
-    c.setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, THREE.SRGBColorSpace).multiplyScalar((0.85 + 0.5 * rng()) * (O && !flat ? O[a3] : 1));
+    c.setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, THREE.SRGBColorSpace).multiplyScalar((0.7 + 0.75 * rng()) * (O && !flat ? O[a3] : 1));
     let px = 0, py = 0, pz = 0, shade = 0;
     for (let s = 0; s <= K; s++) {
       const tau = (s - K / 2) * step, a = tau * ct, phi = tau * st + crimp * Math.sin(s * cf + ph);
@@ -294,7 +294,7 @@ export function buildBundle(g, count, spec, ply, radial, { R = 1, light = [0, 0,
       pt[0] = cx + ax * a * R + rx * r; pt[1] = cy + ay * a * R + ry * r; pt[2] = cz + az * a * R + rz * r;
       // Shadow is worked out at every point along the fiber.
       const sun = shadow ? shadow(pt[0], pt[1], pt[2]) : 1;
-      const lit = flat ? 1 : 0.5 + 0.9 * sun * Math.max(0, rx * kx + ry * ky + rz * kz);
+      const lit = flat ? 1 : 0.42 + 1.3 * sun * Math.max(0, rx * kx + ry * ky + rz * kz);
       if (s > 0) {
         pos[w] = px; pos[w + 1] = py; pos[w + 2] = pz; pos[w + 3] = pt[0]; pos[w + 4] = pt[1]; pos[w + 5] = pt[2];
         const l = (lit + shade) / 2;
@@ -314,13 +314,13 @@ export class Ball {
     this.small = small;
     const s = view.scene;
     studio(s, { target: new THREE.Vector3(), reach: 7, box: 2.3, normalBias: 0.004, bias: -0.0008, mapSize: small ? 2048 : 4096,
-      keyDir: [-0.5, 0.75, 0.45], fillDir: [0.8, 0.25, 0.55], rimDir: [0.1, 0.5, -0.85], key: 3.1, sky: 1.8, soft: 3, shade: 0.7 });
+      keyDir: [-0.5, 0.75, 0.45], fillDir: [0.8, 0.25, 0.55], rimDir: [0.1, 0.5, -0.85], key: 5.2, sky: 2.3, soft: 3, shade: 0.85 });
 
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), tableMaterial(40));
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -1;
     ground.receiveShadow = true;
-    ground.material.color.setScalar(0.68);   // the ball is lit brighter than the other views; keep the table the same tone
+    ground.material.color.setScalar(0.4);   // the ball is lit brighter than the other views; keep the table the same tone
     s.add(ground);
 
     this.material = new THREE.MeshPhysicalMaterial({ map: yarnTex, bumpMap: bumpTex, bumpScale: 0.4, roughness: 1, vertexColors: true, sheen: 0.4, sheenRoughness: 0.85 });
@@ -341,7 +341,7 @@ export class Ball {
     this.hairs = hairMesh(0.55);
     this.mesh.add(this.hairs);
     // Closer still, the outer strands are drawn fiber by fiber.
-    this.bundle = hairMesh(0.85);
+    this.bundle = hairMesh(1);
     this.mesh.add(this.bundle);
     view.onRender.push((zoom) => { this.bundle.visible = !small && this.fine && zoom > 1.25; });
     s.add(this.mesh);
@@ -361,7 +361,7 @@ export class Ball {
       }
       return 1 - 0.7 * Math.min(1, hit / 2);
     };
-    return buildBundle(ball.geo, 50000, spec, this.relief.uniform.value, 16, { light: L, seen: (i) => O[i * 3] > 0.5, shadow });
+    return buildBundle(ball.geo, 80000, spec, this.relief.uniform.value, 16, { light: L, seen: (i) => O[i * 3] > 0.5, shadow });
   }
 
   update(spec) {

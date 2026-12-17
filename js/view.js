@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from '../vendor/OrbitControls.js';
 
 export class View {
-  constructor(el, { fov = 28, bg = '#ece7df', near = 0.1, far = 1000, shadows = false, dof = 0 } = {}) {
+  constructor(el, { fov = 28, bg = '#ece7df', near = 0.1, far = 1000, shadows = false, dof = 0, contrast = 0 } = {}) {
     this.el = el;
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -22,7 +22,7 @@ export class View {
     this.frame = null;
     this.frameDist = 1;
     this.onRender = [];   // called before each frame with how far in the camera is (1 = the starting view)
-    if (dof) this.lens = makeLens(dof);
+    if (dof) { this.lens = makeLens(dof); this.lens.contrast = contrast; }
     new ResizeObserver(() => this.resize()).observe(el);
     this.resize();
   }
@@ -77,6 +77,7 @@ export class View {
     const u = this.lens.material.uniforms;
     u.uNear.value = this.camera.near; u.uFar.value = this.camera.far;
     // As with a real lens, the closer the shot, the shallower the focus.
+    u.uContrast.value = this.lens.contrast * Math.min(1, Math.max(0, (zoom - 1) / 2));
     u.uStrength.value = this.lens.strength * Math.min(1.6, Math.max(0.12, 0.12 + (zoom - 1) / 2));
     r.setRenderTarget(this.lens.target);
     r.render(this.scene, this.camera);
@@ -107,12 +108,12 @@ function makeLens(strength) {
     depthTest: false, depthWrite: false,
     uniforms: {
       tColor: { value: target.texture }, tDepth: { value: target.depthTexture },
-      uRes: { value: new THREE.Vector2(4, 4) }, uNear: { value: 0.1 }, uFar: { value: 1000 }, uStrength: { value: strength },
+      uRes: { value: new THREE.Vector2(4, 4) }, uNear: { value: 0.1 }, uFar: { value: 1000 }, uStrength: { value: strength }, uContrast: { value: 0 },
     },
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
     fragmentShader: /* glsl */ `
       uniform sampler2D tColor; uniform sampler2D tDepth;
-      uniform vec2 uRes; uniform float uNear, uFar, uStrength;
+      uniform vec2 uRes; uniform float uNear, uFar, uStrength, uContrast;
       varying vec2 vUv;
       float dist(vec2 uv) {
         float d = texture2D(tDepth, uv).x;
@@ -144,7 +145,15 @@ function makeLens(strength) {
             wsum += w;
           }
         }
-        gl_FragColor = vec4(sum / wsum, 1.0);
+        // A close-up photograph has more contrast than the eye sees: deepen the
+        // shadows and lift the lights, the more so the closer the camera is.
+        vec3 tone = pow(max(sum / wsum, 0.0), vec3(1.0 / 2.2));
+        float lum = max(dot(tone, vec3(0.3, 0.59, 0.11)), 1e-4), pivot = 0.28, k = 1.0 + uContrast;
+        // Brighter than white stays as it is (a power of a negative number is undefined).
+        float bent = lum < pivot ? pivot * pow(lum / pivot, k) : lum < 1.0 ? 1.0 - (1.0 - pivot) * pow((1.0 - lum) / (1.0 - pivot), k) : lum;
+        tone = tone * bent / lum;
+        tone = clamp(mix(vec3(bent), tone, 1.0 + 0.04 * uContrast), 0.0, 1.0);
+        gl_FragColor = vec4(pow(tone, vec3(2.2)), 1.0);
         #include <colorspace_fragment>
       }`,
   });

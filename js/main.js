@@ -17,7 +17,7 @@ const PRESETS = [
   { name: 'Forest', f: '23402e-48_3d6145-25_7c8f4e-12_16241b-9_c9b458-6', p: 3, w: 'worsted', t: 50, z: 40 },
   { name: 'Rose', f: 'b5687a-45_d59aa6-25_8d4a63-15_e9d6d2-10_6f6a8a-5', p: 2, w: 'fingering', t: 55, z: 30 },
   { name: 'Ember', f: 'a33a22-45_c9632b-25_6e2418-15_e0a13c-10_3c3a52-5', p: 3, w: 'aran', t: 50, z: 45 },
-  { name: 'Rust heather', f: 'b5362a-34_d0602a-24_7a2a3a-12_7a78b8-10_e8a840-12_d8707a-8', p: 2, w: 'dk', t: 45, z: 70, b: 75 },
+  { name: 'Rust heather', f: 'b5362a-30_d0602a-22_7a2a3a-12_7a78b8-15_e8a840-11_d8707a-10', p: 2, w: 'dk', t: 45, z: 70, b: 75 },
   { name: 'Moor', f: '6a4c7d-40_8f6fa0-25_3f3350-15_b9a2c4-10_5d7a5a-10', p: 1, w: 'bulky', t: 35, z: 60 },
   { name: 'Sea glass', f: '7fb3a6-40_a9cfc4-25_4d8a86-20_e3efe6-10_3f5f73-5', p: 4, w: 'sport', t: 60, z: 20 },
 ];
@@ -239,7 +239,7 @@ function init3d() {
   const box = (name) => document.querySelector(`.view[data-view=${name}] .canvas`);
   views = {
     yarn: new View(box('yarn'), { fov: 26, near: 0.5, far: 80, dof: small ? 0 : 0.03 }),
-    ball: new View(box('ball'), { fov: 26, near: 0.5, far: 80, shadows: true, dof: small ? 0 : 0.019 }),
+    ball: new View(box('ball'), { fov: 26, near: 0.5, far: 80, shadows: true, dof: small ? 0 : 0.012, contrast: 0.8 }),
     swatch: new View(box('swatch'), { fov: 26, near: 1, far: 300, shadows: true, dof: small ? 0 : 0.028 }),
     sweater: new View(box('sweater'), { fov: 26, near: 10, far: 2000, shadows: true, dof: small ? 0 : 0.02 }),
   };
