@@ -33,12 +33,17 @@ export function studio(scene, { target, reach, keyDir, fillDir, rimDir, box, bia
 // Height of the ply relief at a point of the yarn surface, 0 in a groove and
 // about 1 on the crest of a ply. No two plies are quite as plump as each other.
 export const PLY_GLSL = /* glsl */ `
+// Where a point sits across the plies. The twist is never quite even, so the
+// plies run a little tighter here and looser there.
+float plyPhase(vec2 uv, vec4 ply) {
+  return ply.x * uv.y + ply.y * uv.x + 0.11 * sin(uv.x * 9.1 + 0.7) + 0.06 * sin(uv.x * 23.3 + 2.1);
+}
 float plyPlump(vec2 uv, vec4 ply) {
-  float idx = mod(floor(ply.x * uv.y + ply.y * uv.x), ply.x);
+  float idx = mod(floor(plyPhase(uv, ply)), ply.x);
   return 0.72 + 0.56 * fract(sin(idx * 37.7 + 1.3) * 43758.5453);
 }
 float plyRidge(vec2 uv, vec4 ply) {
-  return max(sin(3.14159265 * fract(ply.x * uv.y + ply.y * uv.x)), 0.0) * plyPlump(uv, ply);
+  return max(sin(3.14159265 * fract(plyPhase(uv, ply))), 0.0) * plyPlump(uv, ply);
 }
 // Hand-spun yarn is never even: it swells and thins, with a slub now and then.
 float yarnSwell(float u) {
@@ -149,7 +154,7 @@ export function plyRelief(material, radius) {
             if (cov > 0.01) {
               vec3 fcol = texture2D(map, vMapUv + vec2(rnd * 3.1, rnd * 0.71 + fi * 0.13)).rgb;
               float lum = dot(fcol, vec3(0.3, 0.6, 0.1));
-              fcol = max(mix(vec3(lum), fcol, 1.7), 0.0) * (0.75 + 0.9 * fract(rnd * 31.7));
+              fcol = max(mix(vec3(lum), fcol, 1.4), 0.0) * (0.75 + 0.9 * fract(rnd * 31.7));
               diffuseColor.rgb = mix(diffuseColor.rgb, fcol, cov * 0.9);
             }
           }
@@ -220,7 +225,7 @@ export function fuzzShells(mesh, props, uPly, radius, layers = 4) {
               diffuseColor.rgb = texture2D(map, vMapUv + vec2(rnd * 3.1, rnd2 * 0.71)).rgb;
             #endif
             float lum = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1));
-            diffuseColor.rgb = max(mix(vec3(lum), diffuseColor.rgb, 1.45), 0.0) * (1.05 + 0.5 * rnd2);
+            diffuseColor.rgb = max(mix(vec3(lum), diffuseColor.rgb, 1.25), 0.0) * (1.05 + 0.5 * rnd2);
           }`);
     };
     material.customProgramCacheKey = () => 'fuzz-shell';

@@ -295,7 +295,7 @@ export function buildBundle(g, count, spec, ply, radial, { R = 1, light = [0, 0,
     let px = 0, py = 0, pz = 0, shade = 0;
     for (let s = 0; s <= K; s++) {
       const tau = (s - K / 2) * step, a = tau * ct, phi = tau * st + crimp * Math.sin(s * cf + ph);
-      const u = u0 + a / LT, v = v0 + phi / 6.2832, band = ply.x * v + ply.y * u;
+      const u = u0 + a / LT, v = v0 + phi / 6.2832, band = ply.x * v + ply.y * u + 0.11 * Math.sin(u * 9.1 + 0.7) + 0.06 * Math.sin(u * 23.3 + 2.1);
       const idx = ((Math.floor(band) % ply.x) + ply.x) % ply.x;
       const ridge = Math.max(Math.sin(Math.PI * fr(band)), 0) * (0.72 + 0.56 * hash(idx * 37.7 + 1.3));
       const loop = Math.sin((Math.PI * s) / K);
