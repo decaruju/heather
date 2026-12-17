@@ -35,7 +35,7 @@ export function studio(scene, { target, reach, keyDir, fillDir, rimDir, box, bia
 export const PLY_GLSL = /* glsl */ `
 float plyPlump(vec2 uv, vec4 ply) {
   float idx = mod(floor(ply.x * uv.y + ply.y * uv.x), ply.x);
-  return 0.8 + 0.4 * fract(sin(idx * 37.7 + 1.3) * 43758.5453);
+  return 0.72 + 0.56 * fract(sin(idx * 37.7 + 1.3) * 43758.5453);
 }
 float plyRidge(vec2 uv, vec4 ply) {
   return max(sin(3.14159265 * fract(ply.x * uv.y + ply.y * uv.x)), 0.0) * plyPlump(uv, ply);
@@ -43,7 +43,7 @@ float plyRidge(vec2 uv, vec4 ply) {
 // Hand-spun yarn is never even: it swells and thins, with a slub now and then.
 float yarnSwell(float u) {
   float slub = max(sin(u * 1.3 + 0.4) * sin(u * 0.37 + 2.0), 0.0);
-  return 0.09 * sin(u * 2.3) + 0.06 * sin(u * 5.9 + 1.7) + 0.03 * sin(u * 13.0 + 0.6) + 0.2 * slub * slub * slub - 0.02;
+  return 0.11 * sin(u * 2.3) + 0.08 * sin(u * 5.9 + 1.7) + 0.045 * sin(u * 13.0 + 0.6) + 0.02 * sin(u * 31.0 + 2.2) + 0.24 * slub * slub * slub - 0.02;
 }`;
 
 // Fragment shaders only.

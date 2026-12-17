@@ -249,7 +249,7 @@ export function buildBundle(g, count, spec, ply, radial, { R = 1, light = [0, 0,
   const pos = new Float32Array(count * K * 6), col = new Float32Array(count * K * 6), wide = new Float32Array(count * K);
   const fr = (x) => x - Math.floor(x);
   const hash = (x) => fr(Math.sin(x) * 43758.5453);
-  const swell = (u) => { const sl = Math.max(Math.sin(u * 1.3 + 0.4) * Math.sin(u * 0.37 + 2.0), 0); return 0.09 * Math.sin(u * 2.3) + 0.06 * Math.sin(u * 5.9 + 1.7) + 0.03 * Math.sin(u * 13.0 + 0.6) + 0.2 * sl * sl * sl - 0.02; };
+  const swell = (u) => { const sl = Math.max(Math.sin(u * 1.3 + 0.4) * Math.sin(u * 0.37 + 2.0), 0); return 0.11 * Math.sin(u * 2.3) + 0.08 * Math.sin(u * 5.9 + 1.7) + 0.045 * Math.sin(u * 13.0 + 0.6) + 0.02 * Math.sin(u * 31.0 + 2.2) + 0.24 * sl * sl * sl - 0.02; };
   const kl = Math.hypot(...light), kx = light[0] / kl, ky = light[1] / kl, kz = light[2] / kl;
   const c = new THREE.Color(), pt = [0, 0, 0];
   let w = 0;
@@ -272,8 +272,10 @@ export function buildBundle(g, count, spec, ply, radial, { R = 1, light = [0, 0,
     // Wool has fine and coarse hairs.
     const thick = 0.6 + 1.1 * rng() * rng();
     const u0 = UV[i * 2], v0 = UV[i * 2 + 1];
-    const theta = Math.atan(-(ply.y / ply.x) * (6.2832 / LT)) + (rng() - 0.5) * 0.5;
-    const ct = Math.cos(theta), st = Math.sin(theta), step = 0.3 + 0.25 * rng();
+    const theta = Math.atan(-(ply.y / ply.x) * (6.2832 / LT)) + (rng() - 0.5) * (rng() < 0.15 ? 1.8 : 0.5);
+    // No two fibers alike: long and short, straight and crimped.
+    const ct = Math.cos(theta), st = Math.sin(theta), step = 0.18 + 0.5 * rng() * rng() + 0.12 * rng();
+    const crimp = 0.03 + 0.16 * rng() * rng(), cf = 1.2 + 1.6 * rng();
     const base = 0.015 + 0.04 * rng(), amp = rng() < 0.18 ? 0.1 + 0.4 * rng() * spec.fuzz : 0.03 * rng(), ph = rng() * 6.28;
     // Which colours are common here: a patch of the blend, not the whole of it.
     const patch = hash(Math.floor(u0 * 2.63) * 12.99 + Math.floor(v0 * 3) * 78.23 + 3.1);
@@ -281,10 +283,10 @@ export function buildBundle(g, count, spec, ply, radial, { R = 1, light = [0, 0,
     c.setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, THREE.SRGBColorSpace).multiplyScalar((0.85 + 0.5 * rng()) * (O && !flat ? O[a3] : 1));
     let px = 0, py = 0, pz = 0, shade = 0;
     for (let s = 0; s <= K; s++) {
-      const tau = (s - K / 2) * step, a = tau * ct, phi = tau * st + 0.07 * Math.sin(s * 1.7 + ph);
+      const tau = (s - K / 2) * step, a = tau * ct, phi = tau * st + crimp * Math.sin(s * cf + ph);
       const u = u0 + a / LT, v = v0 + phi / 6.2832, band = ply.x * v + ply.y * u;
       const idx = ((Math.floor(band) % ply.x) + ply.x) % ply.x;
-      const ridge = Math.max(Math.sin(Math.PI * fr(band)), 0) * (0.8 + 0.4 * hash(idx * 37.7 + 1.3));
+      const ridge = Math.max(Math.sin(Math.PI * fr(band)), 0) * (0.72 + 0.56 * hash(idx * 37.7 + 1.3));
       const loop = Math.sin((Math.PI * s) / K);
       const r = R * (1 + swell(u) + base + amp * loop * loop) + ply.z * (ridge - 0.7);
       const cp = Math.cos(phi), sp = Math.sin(phi);
