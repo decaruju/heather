@@ -62,6 +62,24 @@ export function plyRelief(material, radius) {
           normal = normalize(normal
             - cross(plyAxis, normal) * slope * uPly.x / 6.2831853
             - plyAxis * slope * uPly.y / ${LT.toFixed(1)});
+        }`)
+      // Fine detail that stays crisp however close the camera comes: single
+      // fibers as thin light and dark streaks along the yarn, and a dark line
+      // deep in each groove between plies.
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        {
+          vec2 fc = vPlyUv * vec2(9.0, 230.0);
+          float row = floor(fc.y);
+          float x = fc.x + fract(sin(row * 127.1) * 43758.5453) * 31.0;
+          float a = fract(sin((floor(x) + row * 57.0) * 12.9898) * 43758.5453);
+          float b = fract(sin((floor(x) + 1.0 + row * 57.0) * 12.9898) * 43758.5453);
+          float fx = fract(x);
+          float streak = mix(a, b, fx * fx * (3.0 - 2.0 * fx));
+          float seen = clamp(1.0 - fwidth(fc.y) * 0.8, 0.0, 1.0);
+          float round = sin(3.14159265 * fract(fc.y));
+          diffuseColor.rgb *= 1.0 + seen * ((streak - 0.5) * 0.36 + (round - 0.64) * 0.22);
+          float ridge = max(sin(3.14159265 * fract(uPly.x * vPlyUv.y + uPly.y * vPlyUv.x)), 0.0);
+          diffuseColor.rgb *= 1.0 - 0.45 * uPly.w / 0.36 * (1.0 - smoothstep(0.0, 0.3, ridge));
         }`);
   };
   if (material) material.customProgramCacheKey = () => 'ply-relief';

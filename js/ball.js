@@ -263,7 +263,7 @@ export class Ball {
     this.core = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), this.coreMat);
     this.mesh.add(this.core);
     // Up close the strands get a coat of fine fibers.
-    this.fuzz = fuzzShells(this.mesh, { map: yarnTex, vertexColors: true }, this.relief.uniform, 1, 5);
+    this.fuzz = fuzzShells(this.mesh, { map: yarnTex, vertexColors: true }, this.relief.uniform, 1, 3);
     view.onRender.push((zoom) => this.fuzz.show(!small && this.fine && zoom > 1.25));
     this.hairs = hairMesh(0.55);
     this.mesh.add(this.hairs);
