@@ -240,8 +240,8 @@ export class Ball {
     this.view = view;
     this.small = small;
     const s = view.scene;
-    studio(s, { target: new THREE.Vector3(), reach: 7, box: 2.3, soft: 1.5, normalBias: 0.014,
-      keyDir: [-0.5, 0.75, 0.45], fillDir: [0.8, 0.25, 0.55], rimDir: [0.1, 0.5, -0.85], key: 1.7, sky: 1.25 });
+    studio(s, { target: new THREE.Vector3(), reach: 7, box: 2.3, normalBias: 0.014,
+      keyDir: [-0.5, 0.75, 0.45], fillDir: [0.8, 0.25, 0.55], rimDir: [0.1, 0.5, -0.85], key: 1.45, sky: 1.4, soft: 4 });
 
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), tableMaterial(40));
     ground.rotation.x = -Math.PI / 2;
@@ -255,10 +255,14 @@ export class Ball {
     // The strands shade each other through the baked occlusion; shadow-mapping
     // them as well buries the whole ball in its own shadow.
     this.mesh.castShadow = true;
-    this.coreMat = new THREE.MeshStandardMaterial({ roughness: 1 });
+    // Under the outer wraps there is more yarn, not a smooth ball.
+    const coreTex = yarnTex.clone();
+    coreTex.repeat.set(14, 40);
+    this.coreTex = coreTex;
+    this.coreMat = new THREE.MeshStandardMaterial({ roughness: 1, map: coreTex });
     this.core = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), this.coreMat);
     this.mesh.add(this.core);
-    this.hairs = hairMesh();
+    this.hairs = hairMesh(0.65);
     this.mesh.add(this.hairs);
     s.add(this.mesh);
     this.Rb = 0;
@@ -280,10 +284,11 @@ export class Ball {
     }
     this.relief(spec, this.fine ? 16 : 8, (6.283 * this.Rb) / this.seg);
     const lin = new THREE.Color().setRGB(spec.avg[0] / 255, spec.avg[1] / 255, spec.avg[2] / 255, THREE.SRGBColorSpace);
-    this.coreMat.color.copy(lin).multiplyScalar(0.12);
+    this.coreMat.color.setScalar(0.16);
+    this.coreTex.needsUpdate = true;
     this.hairs.material.uniforms.uWidth.value = (fiberStats(spec).wf * 1.3) / this.ball.top;
     this.hairs.geometry.dispose();
-    this.hairs.geometry = buildHairs(this.ball, Math.round(spec.fuzz * (this.small ? 12000 : 60000)), spec);
+    this.hairs.geometry = buildHairs(this.ball, Math.round(spec.fuzz * (this.small ? 12000 : 42000)), spec);
     this.material.sheen = 0.08 + 0.3 * spec.fuzz;
     this.material.sheenColor.copy(lin).multiplyScalar(1.15).addScalar(0.02);
     this.view.invalidate();

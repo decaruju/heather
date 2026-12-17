@@ -235,9 +235,9 @@ const bumpCanvas = el('canvas', { width: TW, height: TH });
 function init3d() {
   const box = (name) => document.querySelector(`.view[data-view=${name}] .canvas`);
   views = {
-    yarn: new View(box('yarn'), { fov: 26, near: 0.5, far: 80 }),
-    ball: new View(box('ball'), { fov: 26, near: 0.5, far: 80, shadows: true }),
-    swatch: new View(box('swatch'), { fov: 26, near: 1, far: 300, shadows: true }),
+    yarn: new View(box('yarn'), { fov: 26, near: 0.5, far: 80, dof: small ? 0 : 0.03 }),
+    ball: new View(box('ball'), { fov: 26, near: 0.5, far: 80, shadows: true, dof: small ? 0 : 0.032 }),
+    swatch: new View(box('swatch'), { fov: 26, near: 1, far: 300, shadows: true, dof: small ? 0 : 0.028 }),
     sweater: new View(box('sweater'), { fov: 26, near: 10, far: 2000, shadows: true }),
   };
   const aniso = views.swatch.renderer.capabilities.getMaxAnisotropy();

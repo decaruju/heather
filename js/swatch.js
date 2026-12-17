@@ -66,7 +66,7 @@ export class Swatch {
     this.material.sheenColor.setRGB(...lin.map((c) => Math.min(1, c * 1.15 + 0.06)), THREE.SRGBColorSpace);
     this.hairs.material.uniforms.uWidth.value = fiberStats(spec).wf * 1.3 * YARN_R * (10 / this.cols);
     this.hairs.geometry.dispose();
-    this.hairs.geometry = buildHairs(this.knit, Math.round(spec.fuzz * cols * rows * 9), spec);
+    this.hairs.geometry = buildHairs(this.knit, Math.round(spec.fuzz * cols * rows * (this.small ? 9 : 24)), spec);
     this.hairs.visible = spec.fuzz > 0.02;
     this.view.invalidate();
   }

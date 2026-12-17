@@ -32,7 +32,7 @@ export function studio(scene, { target, reach, keyDir, fillDir, rimDir, box, bia
 // vertices around the tube, `along` the distance between rings in yarn radii.
 export function plyRelief(material, radius) {
   const uPly = { value: new THREE.Vector4(1, 0, 0, 0) };
-  material.onBeforeCompile = (shader) => {
+  if (material) material.onBeforeCompile = (shader) => {
     shader.uniforms.uPly = uPly;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
@@ -46,10 +46,11 @@ export function plyRelief(material, radius) {
         transformed += normal * uPly.z * (max(sin(3.14159265 * fract(uPly.x * uv.y + uPly.y * uv.x)), 0.0) - 0.7);`);
     // Lean the normal with the slope of the relief, so each ply shades as a round lobe.
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>
+      .replace('void main() {', `
         uniform vec4 uPly;
         varying vec3 vPlyAxis;
-        varying vec2 vPlyUv;`)
+        varying vec2 vPlyUv;
+        void main() {`)
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
         {
           float plyPhase = fract(uPly.x * vPlyUv.y + uPly.y * vPlyUv.x);
@@ -60,8 +61,8 @@ export function plyRelief(material, radius) {
             - plyAxis * slope * uPly.y / ${LT.toFixed(1)});
         }`);
   };
-  material.customProgramCacheKey = () => 'ply-relief';
-  return (spec, around, along) => {
+  if (material) material.customProgramCacheKey = () => 'ply-relief';
+  const set = (spec, around, along) => {
     const n = spec.n;
     if (n < 2) { uPly.value.set(1, 0, 0, 0); return; }
     const m = Math.max(1, Math.round((n * LT) / pitches(spec.tau).ply));
@@ -70,6 +71,8 @@ export function plyRelief(material, radius) {
     const depth = Math.min(0.36, 0.5 * (1 - rp * Math.cos(Math.PI / n))) * fine;
     uPly.value.set(n, m, depth * radius, depth);
   };
+  set.uniform = uPly;
+  return set;
 }
 
 let paper = null;

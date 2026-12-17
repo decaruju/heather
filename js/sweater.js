@@ -3,15 +3,19 @@
 import * as THREE from 'three';
 import { LT, ROW_RATIO, YARN_R, smooth, lerp, clamp } from './config.js';
 import { buildKnit } from './knit.js';
-import { studio, tableMaterial } from './lighting.js';
+import { studio, tableMaterial, plyRelief } from './lighting.js';
 
 const TILE_COLS = 12, TILE_ROWS = 16;
 const RIB_BODY = 6, RIB_CUFF = 6, RIB_NECK = 2.6;
+const PPS = 40, RADIAL = 14;   // fineness of the stitches baked into the fabric
 
 const BAKE_VERT = /* glsl */ `
+uniform vec4 uPly;
 varying vec2 vUv; varying float vZ; varying vec3 vN;
-void main() { vUv = uv; vZ = position.z; vN = normal;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+void main() { vUv = uv; vN = normal;
+  vec3 p = position + normal * uPly.z * (max(sin(3.14159265 * fract(uPly.x * uv.y + uPly.y * uv.x)), 0.0) - 0.7);
+  vZ = p.z;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }`;
 const BAKE_FRAG = /* glsl */ `
 uniform sampler2D map; uniform float zLo; uniform float zHi;
 varying vec2 vUv; varying float vZ; varying vec3 vN;
@@ -135,7 +139,7 @@ export class Sweater {
 
     // Fabric tiles: stockinette and 2x2 rib.
     const rh = 1 / ROW_RATIO, r = YARN_R;
-    const common = { cols: TILE_COLS + 4, rows: TILE_ROWS + 4, rh, r, texLen: LT * r, periodCols: TILE_COLS, periodRows: TILE_ROWS, pps: 24, radial: 10 };
+    const common = { cols: TILE_COLS + 4, rows: TILE_ROWS + 4, rh, r, texLen: LT * r, periodCols: TILE_COLS, periodRows: TILE_ROWS, pps: PPS, radial: RADIAL };
     const isPurl = (i) => (((i % 4) + 4) % 4) >= 2;
     this.tiles = [
       { knit: buildKnit({ ...common, seed: 21 }) },
@@ -163,6 +167,8 @@ export class Sweater {
       uniforms: { map: { value: yarnTex }, zLo: { value: 0 }, zHi: { value: 1 } },
     });
     this.normalMat = new THREE.MeshNormalMaterial({ bumpMap: bumpTex, bumpScale: 1.2 });
+    this.relief = plyRelief(this.normalMat, YARN_R);
+    this.colorMat.uniforms.uPly = this.relief.uniform;
 
     // The garment.
     const [stock, rib] = this.tiles.map((t) => t.material);
@@ -209,6 +215,7 @@ export class Sweater {
       this.gauge = spec.weight.gauge;
       this.strips.forEach((m, i) => { m.geometry.dispose(); m.geometry = raglanStrip(i ? 1 : -1, w); });
     }
+    this.relief(spec, RADIAL, this.tiles[0].knit.stitchLen / PPS / YARN_R);
     for (const t of this.tiles) {
       this.bakeMesh.geometry = t.knit.geometry;
       this.colorMat.uniforms.zLo.value = t.knit.zMin * 0.8;
