@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { LT, ROW_RATIO, YARN_R, fiberStats } from './config.js';
 import { hairMesh } from './hairs.js';
 import { buildKnit, buildHairs } from './knit.js';
-import { studio, tableMaterial, plyRelief } from './lighting.js';
+import { studio, tableMaterial, plyRelief, fuzzShells } from './lighting.js';
 
 export class Swatch {
   constructor(view, yarnTex, bumpTex, { small = false } = {}) {
@@ -25,6 +25,8 @@ export class Swatch {
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.material);
     this.mesh.castShadow = this.mesh.receiveShadow = true;
     s.add(this.mesh);
+    this.fuzz = fuzzShells(this.mesh, { map: yarnTex, vertexColors: true }, this.relief.uniform, YARN_R, 3);
+    view.onRender.push((zoom) => this.fuzz.show(!small && this.pps > 30 && zoom > 1.2));
     // A dark sheet just behind the stitches: the small gaps between them show
     // shadow, as they do in a real fabric, not the bright table.
     this.backMat = new THREE.MeshBasicMaterial();
@@ -60,6 +62,7 @@ export class Swatch {
       this.back.position.z = this.knit.zMin * 0.35;
     }
     this.backMat.color.setRGB(...spec.avg.map((c) => (c / 255) * 0.28), THREE.SRGBColorSpace);
+    this.fuzz.update(spec);
     this.relief(spec, this.radial, this.knit.stitchLen / this.pps / YARN_R);
     const lin = spec.avg.map((c) => c / 255);
     this.material.sheen = 0.08 + 0.3 * spec.fuzz;

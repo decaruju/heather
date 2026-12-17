@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { mulberry32, clamp, LT, pitches, plyGeom } from './config.js';
 
-export function studio(scene, { target, reach, keyDir, fillDir, rimDir, box, bias = -0.0004, normalBias = 0.01, soft = 5, key: keyPower = 2.1, sky = 0.95 }) {
+export function studio(scene, { target, reach, keyDir, fillDir, rimDir, box, bias = -0.0004, normalBias = 0.01, soft = 5, key: keyPower = 2.1, sky = 0.95, mapSize = 2048, shade = 0.62 }) {
   scene.add(new THREE.HemisphereLight(0xfffcf8, 0xd6cec2, sky));
   const place = (light, dir) => {
     light.position.copy(target).addScaledVector(new THREE.Vector3(...dir).normalize(), reach);
@@ -14,12 +14,12 @@ export function studio(scene, { target, reach, keyDir, fillDir, rimDir, box, bia
   };
   const key = place(new THREE.DirectionalLight(0xfff6ea, keyPower), keyDir);
   key.castShadow = true;
-  key.shadow.mapSize.set(2048, 2048);
+  key.shadow.mapSize.set(mapSize, mapSize);
   Object.assign(key.shadow.camera, { left: -box, right: box, top: box, bottom: -box, near: reach * 0.2, far: reach * 2.2 });
   key.shadow.bias = bias;
   key.shadow.normalBias = normalBias;
   key.shadow.radius = soft;
-  key.shadow.intensity = 0.62;
+  key.shadow.intensity = shade;
   place(new THREE.DirectionalLight(0xe4ebff, 0.5), fillDir);
   place(new THREE.DirectionalLight(0xffffff, 0.6), rimDir);
   return key;
@@ -73,6 +73,61 @@ export function plyRelief(material, radius) {
   };
   set.uniform = uPly;
   return set;
+}
+
+// A coat of fine fibers standing off a yarn tube: the same mesh drawn again in a
+// few layers, each a little further out, keeping only thin streaks. Every streak
+// is one fiber that lifts off the yarn and lies back down, so the strand gets a
+// soft, hairy outline. `uPly` is the uniform of the relief the tube already has.
+export function fuzzShells(mesh, props, uPly, radius, layers = 4) {
+  const uFuzz = { value: 0 };
+  const shells = [];
+  for (let i = 0; i < layers; i++) {
+    const uLayer = { value: (i + 1) / layers };
+    const material = new THREE.MeshPhysicalMaterial({ ...props, roughness: 1, alphaToCoverage: true });
+    material.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, { uPly, uFuzz, uLayer });
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', `#include <common>
+          uniform vec4 uPly; uniform float uFuzz, uLayer;
+          varying vec2 vPlyUv;`)
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          vPlyUv = uv;
+          transformed += normal * (uFuzz * uLayer
+            + uPly.z * (max(sin(3.14159265 * fract(uPly.x * uv.y + uPly.y * uv.x)), 0.0) - 0.7));`);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('void main() {', `
+          uniform float uLayer;
+          varying vec2 vPlyUv;
+          void main() {`)
+        .replace('#include <map_fragment>', `#include <map_fragment>
+          {
+            vec2 fc = vPlyUv * vec2(22.0, 72.0);
+            float row = floor(fc.y);
+            fc.x += fract(sin(row * 91.7) * 43758.5) * 7.0;
+            float rnd = fract(sin(dot(vec2(floor(fc.x), row), vec2(12.9898, 78.233))) * 43758.5453);
+            float rnd2 = fract(rnd * 57.31);
+            float along = fract(fc.x);
+            float lift = rnd * sin(3.14159265 * along) * step(0.3, rnd2);
+            float across = abs(fract(fc.y) - 0.5 - (rnd2 - 0.5) * 0.4 * sin(6.2831853 * along));
+            float fw = fwidth(fc.y);
+            float cover = smoothstep(uLayer * 0.9 - 0.1, uLayer * 0.9, lift) * (1.0 - smoothstep(0.15 - fw, 0.15 + fw, across));
+            if (cover < 0.04) discard;
+            diffuseColor.a = cover;
+            diffuseColor.rgb *= 1.0 + 0.3 * uLayer;
+          }`);
+    };
+    material.customProgramCacheKey = () => 'fuzz-shell';
+    const shell = new THREE.Mesh(mesh.geometry, material);
+    shell.receiveShadow = mesh.receiveShadow;
+    mesh.add(shell);
+    shells.push(shell);
+  }
+  return {
+    // Call after the tube changes or the recipe does. `shown` hides the coat when it would not be seen.
+    update(spec) { uFuzz.value = radius * (0.04 + 0.2 * spec.fuzz); for (const sh of shells) sh.geometry = mesh.geometry; },
+    show(on) { for (const sh of shells) sh.visible = on; },
+  };
 }
 
 let paper = null;

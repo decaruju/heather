@@ -21,6 +21,7 @@ export class View {
     this.controls.addEventListener('change', () => this.invalidate());
     this.frame = null;
     this.frameDist = 1;
+    this.onRender = [];   // called before each frame with how far in the camera is (1 = the starting view)
     if (dof) this.lens = makeLens(dof);
     new ResizeObserver(() => this.resize()).observe(el);
     this.resize();
@@ -68,13 +69,14 @@ export class View {
 
   render() {
     const r = this.renderer;
+    const zoom = this.frameDist / this.camera.position.distanceTo(this.controls.target);
+    for (const f of this.onRender) f(zoom);
     if (!this.lens) { r.render(this.scene, this.camera); return; }
     // Draw the scene off screen, then through the lens: sharp where the middle
     // of the picture is, softer in front of and behind that distance.
     const u = this.lens.material.uniforms;
     u.uNear.value = this.camera.near; u.uFar.value = this.camera.far;
     // As with a real lens, the closer the shot, the shallower the focus.
-    const zoom = this.frameDist / this.camera.position.distanceTo(this.controls.target);
     u.uStrength.value = this.lens.strength * Math.min(1, Math.max(0.12, 0.12 + (zoom - 1) / 2));
     r.setRenderTarget(this.lens.target);
     r.render(this.scene, this.camera);

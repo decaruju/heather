@@ -2,7 +2,7 @@
 // new direction. Thinner yarn makes a ball with more, finer wraps.
 import * as THREE from 'three';
 import { LT, mulberry32, clamp, pick, smoothstep, fiberStats } from './config.js';
-import { studio, tableMaterial, plyRelief } from './lighting.js';
+import { studio, tableMaterial, plyRelief, fuzzShells } from './lighting.js';
 import { hairMesh, hairGeometry } from './hairs.js';
 
 const BANDS = 24, PITCH = 2.12;
@@ -240,8 +240,8 @@ export class Ball {
     this.view = view;
     this.small = small;
     const s = view.scene;
-    studio(s, { target: new THREE.Vector3(), reach: 7, box: 2.3, normalBias: 0.014,
-      keyDir: [-0.5, 0.75, 0.45], fillDir: [0.8, 0.25, 0.55], rimDir: [0.1, 0.5, -0.85], key: 1.45, sky: 1.4, soft: 4 });
+    studio(s, { target: new THREE.Vector3(), reach: 7, box: 2.3, normalBias: 0.004, bias: -0.0008, mapSize: small ? 2048 : 4096, shade: 0.5,
+      keyDir: [-0.5, 0.75, 0.45], fillDir: [0.8, 0.25, 0.55], rimDir: [0.1, 0.5, -0.85], key: 1.6, sky: 1.4, soft: 2.5 });
 
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), tableMaterial(40));
     ground.rotation.x = -Math.PI / 2;
@@ -252,9 +252,8 @@ export class Ball {
     this.material = new THREE.MeshPhysicalMaterial({ map: yarnTex, bumpMap: bumpTex, bumpScale: 0.4, roughness: 1, vertexColors: true, sheen: 0.4, sheenRoughness: 0.85 });
     this.relief = plyRelief(this.material, 1);
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.material);
-    // The strands shade each other through the baked occlusion; shadow-mapping
-    // them as well buries the whole ball in its own shadow.
-    this.mesh.castShadow = true;
+    // Strands cast soft shadows on each other, on top of the baked occlusion.
+    this.mesh.castShadow = this.mesh.receiveShadow = true;
     // Under the outer wraps there is more yarn, not a smooth ball.
     const coreTex = yarnTex.clone();
     coreTex.repeat.set(14, 40);
@@ -262,6 +261,9 @@ export class Ball {
     this.coreMat = new THREE.MeshStandardMaterial({ roughness: 1, map: coreTex });
     this.core = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), this.coreMat);
     this.mesh.add(this.core);
+    // Up close the strands get a coat of fine fibers.
+    this.fuzz = fuzzShells(this.mesh, { map: yarnTex, vertexColors: true }, this.relief.uniform, 1);
+    view.onRender.push((zoom) => this.fuzz.show(!small && this.fine && zoom > 1.25));
     this.hairs = hairMesh(0.65);
     this.mesh.add(this.hairs);
     s.add(this.mesh);
@@ -283,6 +285,7 @@ export class Ball {
       this.mesh.scale.setScalar(1 / this.ball.top);
     }
     this.relief(spec, this.fine ? 16 : 8, (6.283 * this.Rb) / this.seg);
+    this.fuzz.update(spec);
     const lin = new THREE.Color().setRGB(spec.avg[0] / 255, spec.avg[1] / 255, spec.avg[2] / 255, THREE.SRGBColorSpace);
     this.coreMat.color.setScalar(0.16);
     this.coreTex.needsUpdate = true;

@@ -1,8 +1,9 @@
 // A raglan pullover, laid flat. Real stitch geometry is rendered once into a tiling
 // fabric texture (colour + normals), which then dresses the garment.
 import * as THREE from 'three';
-import { LT, ROW_RATIO, YARN_R, smooth, lerp, clamp } from './config.js';
-import { buildKnit } from './knit.js';
+import { LT, ROW_RATIO, YARN_R, smooth, lerp, clamp, fiberStats } from './config.js';
+import { buildKnit, buildHairs } from './knit.js';
+import { hairMesh } from './hairs.js';
 import { studio, tableMaterial, plyRelief } from './lighting.js';
 
 const TILE_COLS = 12, TILE_ROWS = 16;
@@ -162,6 +163,11 @@ export class Sweater {
     this.bakeCam.position.z = 5;
     this.bakeMesh = new THREE.Mesh(this.tiles[0].knit.geometry);
     this.bakeScene.add(this.bakeMesh);
+    // Stray fibers lie over the stitches in the baked fabric too.
+    this.bakeHairs = hairMesh(0.7);
+    this.bakeHairs.onBeforeRender = () => {};
+    this.bakeHairs.material.uniforms.uRes.value.set(tileSize, tileSize);
+    this.bakeScene.add(this.bakeHairs);
     this.colorMat = new THREE.ShaderMaterial({
       vertexShader: BAKE_VERT, fragmentShader: BAKE_FRAG,
       uniforms: { map: { value: yarnTex }, zLo: { value: 0 }, zHi: { value: 1 } },
@@ -215,16 +221,21 @@ export class Sweater {
       this.gauge = spec.weight.gauge;
       this.strips.forEach((m, i) => { m.geometry.dispose(); m.geometry = raglanStrip(i ? 1 : -1, w); });
     }
+    this.bakeHairs.material.uniforms.uWidth.value = fiberStats(spec).wf * 1.3 * YARN_R;
     this.relief(spec, RADIAL, this.tiles[0].knit.stitchLen / PPS / YARN_R);
     for (const t of this.tiles) {
       this.bakeMesh.geometry = t.knit.geometry;
       this.colorMat.uniforms.zLo.value = t.knit.zMin * 0.8;
       this.colorMat.uniforms.zHi.value = t.knit.zMax * 0.75;
       this.bakeMesh.material = this.colorMat;
+      this.bakeHairs.geometry.dispose();
+      this.bakeHairs.geometry = buildHairs(t.knit, Math.round(spec.fuzz * (TILE_COLS + 4) * (TILE_ROWS + 4) * 14), spec);
+      this.bakeHairs.visible = true;
       this.bakeScene.background.copy(lin).multiplyScalar(0.12);
       renderer.setRenderTarget(t.color);
       renderer.render(this.bakeScene, this.bakeCam);
       this.bakeMesh.material = this.normalMat;
+      this.bakeHairs.visible = false;
       this.bakeScene.background.setRGB(0.5, 0.5, 1);
       renderer.setRenderTarget(t.normal);
       renderer.render(this.bakeScene, this.bakeCam);
