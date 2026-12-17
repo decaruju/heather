@@ -152,7 +152,7 @@ function makeLens(strength) {
         // Brighter than white stays as it is (a power of a negative number is undefined).
         float bent = lum < pivot ? pivot * pow(lum / pivot, k) : lum < 1.0 ? 1.0 - (1.0 - pivot) * pow((1.0 - lum) / (1.0 - pivot), k) : lum;
         tone = tone * bent / lum;
-        tone = clamp(mix(vec3(bent), tone, 1.0 + 0.13 * uContrast), 0.0, 1.0);
+        tone = clamp(mix(vec3(bent), tone, 1.0 + 0.085 * uContrast), 0.0, 1.0);
         gl_FragColor = vec4(pow(tone, vec3(2.2)), 1.0);
         #include <colorspace_fragment>
       }`,

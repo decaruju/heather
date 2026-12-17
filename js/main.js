@@ -17,7 +17,7 @@ const PRESETS = [
   { name: 'Forest', f: '23402e-48_3d6145-25_7c8f4e-12_16241b-9_c9b458-6', p: 3, w: 'worsted', t: 50, z: 40 },
   { name: 'Rose', f: 'b5687a-45_d59aa6-25_8d4a63-15_e9d6d2-10_6f6a8a-5', p: 2, w: 'fingering', t: 55, z: 30 },
   { name: 'Ember', f: 'a33a22-45_c9632b-25_6e2418-15_e0a13c-10_3c3a52-5', p: 3, w: 'aran', t: 50, z: 45 },
-  { name: 'Rust heather', f: 'b5362a-30_d0602a-22_7a2a3a-12_7a78b8-15_e8a840-11_d8707a-10', p: 2, w: 'dk', t: 68, z: 70, b: 75 },
+  { name: 'Rust heather', f: 'b5362a-30_d0602a-22_7a2a3a-12_7a78b8-15_e8a840-11_d8707a-10', p: 2, w: 'dk', t: 68, z: 70, b: 58 },
   { name: 'Moor', f: '6a4c7d-40_8f6fa0-25_3f3350-15_b9a2c4-10_5d7a5a-10', p: 1, w: 'bulky', t: 35, z: 60 },
   { name: 'Sea glass', f: '7fb3a6-40_a9cfc4-25_4d8a86-20_e3efe6-10_3f5f73-5', p: 4, w: 'sport', t: 60, z: 20 },
 ];
