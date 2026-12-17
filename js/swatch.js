@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { LT, ROW_RATIO, YARN_R, fiberStats } from './config.js';
 import { hairMesh } from './hairs.js';
+import { buildBundle } from './ball.js';
 import { buildKnit, buildHairs } from './knit.js';
 import { studio, tableMaterial, plyRelief, fuzzShells } from './lighting.js';
 
@@ -34,6 +35,10 @@ export class Swatch {
     this.mesh.add(this.back);
     this.hairs = hairMesh();
     this.mesh.add(this.hairs);
+    // Up close the stitches are drawn fiber by fiber.
+    this.bundle = hairMesh(0.8);
+    this.mesh.add(this.bundle);
+    view.onRender.push((zoom) => { this.bundle.visible = !small && this.pps > 30 && zoom > 1.2; });
     this.gauge = 0;
     view.setFrame(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, -0.16, 1), 11.6, 11.6,
       { minAzimuthAngle: -1.3, maxAzimuthAngle: 1.3, minPolarAngle: 0.3, maxPolarAngle: 2.85 });
@@ -71,6 +76,13 @@ export class Swatch {
     this.hairs.geometry.dispose();
     this.hairs.geometry = buildHairs(this.knit, Math.round(spec.fuzz * cols * rows * (this.small ? 9 : 24)), spec);
     this.hairs.visible = spec.fuzz > 0.02;
+    this.bundle.material.uniforms.uWidth.value = fiberStats(spec).wf * 1.5 * YARN_R * (10 / this.cols);
+    this.bundle.geometry.dispose();
+    if (this.pps > 30) {
+      const N = this.knit.geometry.attributes.normal.array;
+      this.bundle.geometry = buildBundle(this.knit.geometry, cols * rows * 70, spec, this.relief.uniform.value, this.radial,
+        { R: YARN_R, light: [-0.55, 0.6, 0.58], seen: (i) => N[i * 3 + 2] > 0.15 });
+    } else this.bundle.geometry = new THREE.BufferGeometry();
     this.view.invalidate();
   }
 }

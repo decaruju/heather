@@ -8,17 +8,21 @@ uniform vec2 uRes;
 uniform float uWidth;
 attribute vec3 aOther;
 attribute vec2 aSide;
+attribute float aWide;
 attribute vec3 color;
 varying vec3 vCol;
 varying float vA;
+varying vec2 vEdge;
 void main() {
   vec4 c = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   vec4 o = projectionMatrix * modelViewMatrix * vec4(aOther, 1.0);
   vec2 d = (o.xy / o.w - c.xy / c.w) * uRes;
   float l = length(d);
   d = l > 1e-5 ? d / l : vec2(1.0, 0.0);
-  float px = uWidth * projectionMatrix[1][1] * uRes.y * 0.5 / c.w;
+  // Drawn a little wider than the fiber, with a soft edge.
+  float px = uWidth * aWide * 1.35 * projectionMatrix[1][1] * uRes.y * 0.5 / c.w;
   float w = max(px, 1.0);
+  vEdge = vec2(aSide.x * aSide.y, w);
   vA = min(px, 1.0);
   c.xy += vec2(-d.y, d.x) * aSide.x * aSide.y * w / uRes * c.w;
   gl_Position = c;
@@ -29,8 +33,11 @@ const FRAG = /* glsl */ `
 uniform float uOpacity;
 varying vec3 vCol;
 varying float vA;
+varying vec2 vEdge;
 void main() {
-  gl_FragColor = vec4(vCol, vA * uOpacity);
+  // A fiber is round: brightest along its middle, fading out at the sides.
+  float soft = vEdge.y > 1.5 ? 1.0 - smoothstep(0.3, 1.0, abs(vEdge.x)) : 1.0;
+  gl_FragColor = vec4(vCol * (0.85 + 0.25 * soft), vA * uOpacity * soft);
   #include <colorspace_fragment>
 }`;
 
@@ -46,16 +53,18 @@ export function hairMesh(opacity = 0.8) {
 }
 
 // pos, col: two points per segment (x, y, z each), as for line segments.
-export function hairGeometry(pos, col) {
+// `wide`, optional: relative thickness of each segment's fiber.
+export function hairGeometry(pos, col, wide) {
   const segs = pos.length / 6;
   const p = new Float32Array(segs * 12), o = new Float32Array(segs * 12), c = new Float32Array(segs * 12);
-  const side = new Int8Array(segs * 8), idx = new Uint32Array(segs * 6);
+  const side = new Int8Array(segs * 8), idx = new Uint32Array(segs * 6), wd = new Float32Array(segs * 4);
   for (let s = 0; s < segs; s++) {
     for (let v = 0; v < 4; v++) {
       const a = s * 6 + (v < 2 ? 0 : 3), b = s * 6 + (v < 2 ? 3 : 0), w = (s * 4 + v) * 3;
       p[w] = pos[a]; p[w + 1] = pos[a + 1]; p[w + 2] = pos[a + 2];
       o[w] = pos[b]; o[w + 1] = pos[b + 1]; o[w + 2] = pos[b + 2];
       c[w] = col[a]; c[w + 1] = col[a + 1]; c[w + 2] = col[a + 2];
+      wd[s * 4 + v] = wide ? wide[s] : 1;
       side[(s * 4 + v) * 2] = v % 2 ? 1 : -1;
       side[(s * 4 + v) * 2 + 1] = v < 2 ? 1 : -1;
     }
@@ -66,6 +75,7 @@ export function hairGeometry(pos, col) {
   g.setAttribute('aOther', new THREE.BufferAttribute(o, 3));
   g.setAttribute('color', new THREE.BufferAttribute(c, 3));
   g.setAttribute('aSide', new THREE.BufferAttribute(side, 2));
+  g.setAttribute('aWide', new THREE.BufferAttribute(wd, 1));
   g.setIndex(new THREE.BufferAttribute(idx, 1));
   return g;
 }
