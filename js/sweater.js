@@ -26,7 +26,7 @@ void main() {
   vec3 c = texture2D(map, vUv).rgb;
   // Deep between the stitches little light gets in.
   float dz = smoothstep(zLo, zHi, vZ);
-  float ao = mix(0.14, 1.0, dz * sqrt(dz));
+  float ao = mix(0.04, 1.2, dz * dz * dz);
   ao *= 0.62 + 0.38 * clamp(normalize(vN).z, 0.0, 1.0);
   gl_FragColor = vec4(c * ao, 1.0);
 }`;
@@ -317,7 +317,7 @@ export class Sweater {
       for (const tex of [t.color.texture, t.normal.texture]) {
         tex.repeat.set(1 / (TILE_COLS * w), 1 / ((TILE_ROWS * w) / ROW_RATIO));
       }
-      t.material.sheen = 0.08 + 0.3 * spec.fuzz;
+      t.material.sheen = 0.03 + 0.12 * spec.fuzz;
       t.material.sheenColor.copy(lin).multiplyScalar(1.15).addScalar(0.02);
     }
     renderer.setRenderTarget(null);
