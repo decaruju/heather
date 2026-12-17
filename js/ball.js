@@ -314,13 +314,13 @@ export class Ball {
     this.small = small;
     const s = view.scene;
     studio(s, { target: new THREE.Vector3(), reach: 7, box: 2.3, normalBias: 0.004, bias: -0.0008, mapSize: small ? 2048 : 4096,
-      keyDir: [-0.5, 0.75, 0.45], fillDir: [0.8, 0.25, 0.55], rimDir: [0.1, 0.5, -0.85], key: 6.0, sky: 2.75, soft: 3, shade: 0.85 });
+      keyDir: [-0.5, 0.75, 0.45], fillDir: [0.8, 0.25, 0.55], rimDir: [0.1, 0.5, -0.85], key: 6.5, sky: 3.1, soft: 3, shade: 0.85 });
 
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), tableMaterial(40));
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -1;
     ground.receiveShadow = true;
-    ground.material.color.setScalar(0.34);   // the ball is lit brighter than the other views; keep the table the same tone
+    ground.material.color.setScalar(0.31);   // the ball is lit brighter than the other views; keep the table the same tone
     s.add(ground);
 
     this.material = new THREE.MeshPhysicalMaterial({ map: yarnTex, bumpMap: bumpTex, bumpScale: 0.4, roughness: 1, vertexColors: true, sheen: 0.4, sheenRoughness: 0.85 });
@@ -341,7 +341,7 @@ export class Ball {
     this.hairs = hairMesh(0.55);
     this.mesh.add(this.hairs);
     // Closer still, the outer strands are drawn fiber by fiber.
-    this.bundle = hairMesh(1);
+    this.bundle = hairMesh(0.82);
     this.mesh.add(this.bundle);
     view.onRender.push((zoom) => { this.bundle.visible = !small && this.fine && zoom > 1.25; });
     s.add(this.mesh);
