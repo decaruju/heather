@@ -235,6 +235,67 @@ function buildHairs(ball, count, spec) {
 
 }
 
+// The fibers that make up the outer strands, drawn one by one: each follows its
+// ply along the strand, lies in the ply's relief, and now and then loops out of
+// the bundle and back. Colours come in patches, as carded wool is never evenly mixed.
+function buildBundle(ball, count, spec, ply, radial) {
+  const g = ball.geo, P = g.attributes.position.array, N = g.attributes.normal.array;
+  const A = g.attributes.aAxis.array, UV = g.attributes.uv.array, O = g.attributes.color.array;
+  const ring = radial + 1, nv = P.length / 3, K = 10, rng = mulberry32(97);
+  const pos = new Float32Array(count * K * 6), col = new Float32Array(count * K * 6);
+  const fr = (x) => x - Math.floor(x);
+  const hash = (x) => fr(Math.sin(x) * 43758.5453);
+  const swell = (u) => { const sl = Math.max(Math.sin(u * 1.3 + 0.4) * Math.sin(u * 0.37 + 2.0), 0); return 0.09 * Math.sin(u * 2.3) + 0.06 * Math.sin(u * 5.9 + 1.7) + 0.03 * Math.sin(u * 13.0 + 0.6) + 0.2 * sl * sl * sl - 0.02; };
+  const kx = -0.5 / 1.03, ky = 0.75 / 1.03, kz = 0.45 / 1.03;   // towards the key light
+  const c = new THREE.Color(), pt = [0, 0, 0];
+  let w = 0;
+  for (let f = 0; f < count; f++) {
+    let i = 0;
+    for (let tries = 0; tries < 12; tries++) {
+      i = Math.floor(rng() * nv);
+      if (i % ring < radial && O[i * 3] > 0.5) break;
+    }
+    if (i % ring >= radial) continue;
+    const a3 = i * 3, nx = N[a3], ny = N[a3 + 1], nz = N[a3 + 2];
+    let ax = A[a3] / 127, ay = A[a3 + 1] / 127, az = A[a3 + 2] / 127;
+    const al = Math.hypot(ax, ay, az) || 1; ax /= al; ay /= al; az /= al;
+    let tx = P[a3 + 3] - P[a3], ty = P[a3 + 4] - P[a3 + 1], tz = P[a3 + 5] - P[a3 + 2];
+    const tn = tx * nx + ty * ny + tz * nz, ta = tx * ax + ty * ay + tz * az;
+    tx -= nx * tn + ax * ta; ty -= ny * tn + ay * ta; tz -= nz * tn + az * ta;
+    const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
+    const cx = P[a3] - nx, cy = P[a3 + 1] - ny, cz = P[a3 + 2] - nz;
+    const u0 = UV[i * 2], v0 = UV[i * 2 + 1];
+    const theta = Math.atan(-(ply.y / ply.x) * (6.2832 / LT)) + (rng() - 0.5) * 0.5;
+    const ct = Math.cos(theta), st = Math.sin(theta), step = 0.3 + 0.25 * rng();
+    const base = 0.015 + 0.04 * rng(), amp = rng() < 0.18 ? 0.1 + 0.4 * rng() * spec.fuzz : 0.03 * rng(), ph = rng() * 6.28;
+    // Which colours are common here: a patch of the blend, not the whole of it.
+    const patch = hash(Math.floor(u0 * 2.63) * 12.99 + Math.floor(v0 * 3) * 78.23 + 3.1);
+    const rgb = spec.colors[pick(spec.cum, clamp(0.55 * rng() + 0.45 * patch + (rng() - 0.5) * 0.5, 0, 0.9999))].rgb;
+    c.setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, THREE.SRGBColorSpace).multiplyScalar((0.85 + 0.5 * rng()) * O[a3]);
+    let px = 0, py = 0, pz = 0, shade = 0;
+    for (let s = 0; s <= K; s++) {
+      const tau = (s - K / 2) * step, a = tau * ct, phi = tau * st + 0.07 * Math.sin(s * 1.7 + ph);
+      const u = u0 + a / LT, v = v0 + phi / 6.2832, band = ply.x * v + ply.y * u;
+      const idx = ((Math.floor(band) % ply.x) + ply.x) % ply.x;
+      const ridge = Math.max(Math.sin(Math.PI * fr(band)), 0) * (0.8 + 0.4 * hash(idx * 37.7 + 1.3));
+      const loop = Math.sin((Math.PI * s) / K);
+      const r = 1 + ply.z * (ridge - 0.7) + swell(u) + base + amp * loop * loop;
+      const cp = Math.cos(phi), sp = Math.sin(phi);
+      const rx = nx * cp + tx * sp, ry = ny * cp + ty * sp, rz = nz * cp + tz * sp;
+      pt[0] = cx + ax * a + rx * r; pt[1] = cy + ay * a + ry * r; pt[2] = cz + az * a + rz * r;
+      const lit = 0.5 + 0.9 * Math.max(0, rx * kx + ry * ky + rz * kz);
+      if (s > 0) {
+        pos[w] = px; pos[w + 1] = py; pos[w + 2] = pz; pos[w + 3] = pt[0]; pos[w + 4] = pt[1]; pos[w + 5] = pt[2];
+        const l = (lit + shade) / 2;
+        for (let k = 0; k < 6; k += 3) { col[w + k] = c.r * l; col[w + k + 1] = c.g * l; col[w + k + 2] = c.b * l; }
+        w += 6;
+      }
+      px = pt[0]; py = pt[1]; pz = pt[2]; shade = lit;
+    }
+  }
+  return hairGeometry(pos.subarray(0, w), col.subarray(0, w));
+}
+
 export class Ball {
   constructor(view, yarnTex, bumpTex, { small = false } = {}) {
     this.view = view;
@@ -267,6 +328,10 @@ export class Ball {
     view.onRender.push((zoom) => this.fuzz.show(!small && this.fine && zoom > 1.25));
     this.hairs = hairMesh(0.55);
     this.mesh.add(this.hairs);
+    // Closer still, the outer strands are drawn fiber by fiber.
+    this.bundle = hairMesh(0.85);
+    this.mesh.add(this.bundle);
+    view.onRender.push((zoom) => { this.bundle.visible = !small && this.fine && zoom > 1.25; });
     s.add(this.mesh);
     this.Rb = 0;
     view.setFrame(new THREE.Vector3(0, -0.02, 0), new THREE.Vector3(0.3, 0.38, 1), 3.1, 2.9, { minPolarAngle: 0.15, maxPolarAngle: 1.5 });
@@ -293,6 +358,9 @@ export class Ball {
     this.hairs.material.uniforms.uWidth.value = (fiberStats(spec).wf * 1.3) / this.ball.top;
     this.hairs.geometry.dispose();
     this.hairs.geometry = buildHairs(this.ball, Math.round(spec.fuzz * (this.small ? 12000 : 48000)), spec);
+    this.bundle.material.uniforms.uWidth.value = (fiberStats(spec).wf * 1.5) / this.ball.top;
+    this.bundle.geometry.dispose();
+    this.bundle.geometry = this.fine ? buildBundle(this.ball, 50000, spec, this.relief.uniform.value, 16) : new THREE.BufferGeometry();
     this.material.sheen = 0.08 + 0.3 * spec.fuzz;
     this.material.sheenColor.copy(lin).multiplyScalar(1.15).addScalar(0.02);
     this.view.invalidate();
