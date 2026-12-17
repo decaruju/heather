@@ -24,8 +24,10 @@ uniform sampler2D map; uniform float zLo; uniform float zHi;
 varying vec2 vUv; varying float vZ; varying vec3 vN;
 void main() {
   vec3 c = texture2D(map, vUv).rgb;
-  float ao = mix(0.5, 1.0, smoothstep(zLo, zHi, vZ));
-  ao *= 0.82 + 0.18 * clamp(normalize(vN).z, 0.0, 1.0);
+  // Deep between the stitches little light gets in.
+  float dz = smoothstep(zLo, zHi, vZ);
+  float ao = mix(0.14, 1.0, dz * sqrt(dz));
+  ao *= 0.62 + 0.38 * clamp(normalize(vN).z, 0.0, 1.0);
   gl_FragColor = vec4(c * ao, 1.0);
 }`;
 
