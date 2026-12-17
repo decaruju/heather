@@ -67,14 +67,18 @@ void main() {
   float s = clamp(vSide, -1.0, 1.0);
   vec3 nf = normalize(S * s + Nc * sqrt(1.0 - s * s));   // the fiber as a thin cylinder
 
-  // Surface of a wool fiber: overlapping cuticle scales, like tiles on a roof.
-  // They fade out when smaller than a pixel.
-  float sc = vAlong * uScale + s * 0.4 + vId * 17.3;
+  // Surface of an animal hair: a straight shaft covered in cuticle scales. Each
+  // scale edge is a faint, slightly curved line across the fiber, at uneven
+  // intervals. Nothing spirals: the pattern is symmetric about the fiber's axis.
+  // It fades out when smaller than a pixel.
+  float along = vAlong * uScale;
+  float sc = along + 0.45 * vnoise(along * 0.6 + vId * 53.0) - 0.16 * s * s + vId * 17.3;
   float seen = clamp(1.0 - fwidth(sc) * 1.3, 0.0, 1.0);
   float saw = fract(sc);
+  float edge = 1.0 - smoothstep(0.0, 0.14, saw);
   float tone = 0.9 + 0.2 * vnoise(vAlong * 0.9 + vId * 11.0);
-  vec3 albedo = vCol * tone * mix(1.0, 0.8 + 0.34 * saw, seen);
-  vec3 Ts = normalize(T + nf * (saw - 0.5) * 0.35 * seen);
+  vec3 albedo = vCol * tone * (1.0 - 0.13 * edge * seen);
+  vec3 Ts = normalize(T + nf * (saw - 0.5) * 0.1 * seen);
 
   vec3 L = normalize((viewMatrix * vec4(uKey, 0.0)).xyz);
   vec3 Lf = normalize((viewMatrix * vec4(uFill, 0.0)).xyz);
