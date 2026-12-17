@@ -57,6 +57,7 @@ const FOLD_END = sleevePoint(SLEEVE, 0), SEAM_END = sleevePoint(SLEEVE, 1);
 // Height of the top layer above the table: the garment is flat at its folded
 // edges and fuller in the middle, with a shallow groove along each raglan line.
 function height(x, y) {
+  const sx = x;   // the folds differ from one side to the other
   x = Math.abs(x);
   const d = Math.min(
     segDist(x, y, 23.4, 0, 23.4, RIB_BODY), segDist(x, y, 23.4, RIB_BODY, HALF_CHEST, 14),
@@ -64,7 +65,8 @@ function height(x, y) {
     segDist(x, y, NB[0], NB[1], FOLD_END[0], FOLD_END[1]),
     segDist(x, y, HALF_CHEST, Y_ARM, SEAM_END[0], SEAM_END[1]));
   const e = 1 - clamp(d / 4.5, 0, 1), prof = Math.sqrt(1 - e * e);
-  const wr = 0.1 * Math.sin(x * 0.33 + y * 0.21 + 1) * Math.sin(y * 0.27 - x * 0.12) + 0.05 * Math.sin(x * 0.9 + y * 0.7);
+  // Soft folds, as on any garment laid down by hand.
+  const wr = 0.26 * Math.sin(sx * 0.19 + y * 0.13 + 1) * Math.sin(y * 0.16 - sx * 0.07) + 0.1 * Math.sin(sx * 0.41 - y * 0.33 + 2) + 0.04 * Math.sin(sx * 0.9 + y * 0.7);
   const dr = segDist(x, y, HALF_CHEST, Y_ARM, NF[0], NF[1]);
   return 0.3 + (1.6 + wr) * prof - 0.42 * Math.exp(-(dr * dr) / 0.35) * prof;
 }

@@ -34,16 +34,19 @@ export function plyRelief(material, radius) {
   const uPly = { value: new THREE.Vector4(1, 0, 0, 0) };
   if (material) material.onBeforeCompile = (shader) => {
     shader.uniforms.uPly = uPly;
+    shader.uniforms.uThick = { value: radius };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
-        uniform vec4 uPly;
+        uniform vec4 uPly; uniform float uThick;
         attribute vec3 aAxis;
         varying vec3 vPlyAxis;
         varying vec2 vPlyUv;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vPlyUv = uv;
         vPlyAxis = normalMatrix * aAxis;
-        transformed += normal * uPly.z * (max(sin(3.14159265 * fract(uPly.x * uv.y + uPly.y * uv.x)), 0.0) - 0.7);`);
+        // Hand-spun yarn is never even: it swells and thins along its length.
+        transformed += normal * (uPly.z * (max(sin(3.14159265 * fract(uPly.x * uv.y + uPly.y * uv.x)), 0.0) - 0.7)
+          + uThick * (0.07 * sin(uv.x * 2.3 + uv.y * 0.0) + 0.05 * sin(uv.x * 5.9 + 1.7)));`);
     // Lean the normal with the slope of the relief, so each ply shades as a round lobe.
     shader.fragmentShader = shader.fragmentShader
       .replace('void main() {', `
@@ -54,7 +57,7 @@ export function plyRelief(material, radius) {
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
         {
           float plyPhase = fract(uPly.x * vPlyUv.y + uPly.y * vPlyUv.x);
-          float slope = uPly.w * 2.0 * cos(3.14159265 * plyPhase);
+          float slope = uPly.w * 1.9 * cos(3.14159265 * plyPhase);
           vec3 plyAxis = normalize(vPlyAxis);
           normal = normalize(normal
             - cross(plyAxis, normal) * slope * uPly.x / 6.2831853
@@ -86,14 +89,14 @@ export function fuzzShells(mesh, props, uPly, radius, layers = 4) {
     const uLayer = { value: (i + 1) / layers };
     const material = new THREE.MeshPhysicalMaterial({ ...props, roughness: 1, alphaToCoverage: true });
     material.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, { uPly, uFuzz, uLayer });
+      Object.assign(shader.uniforms, { uPly, uFuzz, uLayer, uThick: { value: radius } });
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>
-          uniform vec4 uPly; uniform float uFuzz, uLayer;
+          uniform vec4 uPly; uniform float uFuzz, uLayer, uThick;
           varying vec2 vPlyUv;`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>
           vPlyUv = uv;
-          transformed += normal * (uFuzz * uLayer
+          transformed += normal * (uFuzz * uLayer + uThick * (0.07 * sin(uv.x * 2.3 + uv.y * 0.0) + 0.05 * sin(uv.x * 5.9 + 1.7))
             + uPly.z * (max(sin(3.14159265 * fract(uPly.x * uv.y + uPly.y * uv.x)), 0.0) - 0.7));`);
       shader.fragmentShader = shader.fragmentShader
         .replace('void main() {', `
@@ -102,19 +105,23 @@ export function fuzzShells(mesh, props, uPly, radius, layers = 4) {
           void main() {`)
         .replace('#include <map_fragment>', `#include <map_fragment>
           {
-            vec2 fc = vPlyUv * vec2(22.0, 72.0);
+            vec2 fc = vPlyUv * vec2(16.0, 84.0);
             float row = floor(fc.y);
             fc.x += fract(sin(row * 91.7) * 43758.5) * 7.0;
             float rnd = fract(sin(dot(vec2(floor(fc.x), row), vec2(12.9898, 78.233))) * 43758.5453);
             float rnd2 = fract(rnd * 57.31);
             float along = fract(fc.x);
-            float lift = rnd * sin(3.14159265 * along) * step(0.3, rnd2);
+            float lift = rnd * sin(3.14159265 * along) * step(0.15, rnd2);
             float across = abs(fract(fc.y) - 0.5 - (rnd2 - 0.5) * 0.4 * sin(6.2831853 * along));
             float fw = fwidth(fc.y);
             float cover = smoothstep(uLayer * 0.9 - 0.1, uLayer * 0.9, lift) * (1.0 - smoothstep(0.15 - fw, 0.15 + fw, across));
             if (cover < 0.04) discard;
             diffuseColor.a = cover;
-            diffuseColor.rgb *= 1.0 + 0.3 * uLayer;
+            // A fiber of the coat has its own colour from the blend, not that of the spot under it.
+            #ifdef USE_MAP
+              diffuseColor.rgb = texture2D(map, vMapUv + vec2(rnd * 3.1, rnd2 * 0.71)).rgb;
+            #endif
+            diffuseColor.rgb *= 1.15 + 0.35 * uLayer;
           }`);
     };
     material.customProgramCacheKey = () => 'fuzz-shell';
@@ -125,7 +132,7 @@ export function fuzzShells(mesh, props, uPly, radius, layers = 4) {
   }
   return {
     // Call after the tube changes or the recipe does. `shown` hides the coat when it would not be seen.
-    update(spec) { uFuzz.value = radius * (0.04 + 0.2 * spec.fuzz); for (const sh of shells) sh.geometry = mesh.geometry; },
+    update(spec) { uFuzz.value = radius * (0.04 + 0.17 * spec.fuzz); for (const sh of shells) sh.geometry = mesh.geometry; },
     show(on) { for (const sh of shells) sh.visible = on; },
   };
 }

@@ -216,7 +216,7 @@ function buildHairs(ball, count, spec) {
     const step = long ? 0.3 + 0.25 * rng() : 0.14 + 0.2 * rng();
     let bend = (rng() - 0.5) * (long ? 0.5 : 0.9), lift = (rng() - 0.45) * 0.12;
     const rgb = spec.colors[pick(spec.cum, rng())].rgb;
-    c.setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, THREE.SRGBColorSpace).multiplyScalar(0.9 + 0.45 * rng());
+    c.setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, THREE.SRGBColorSpace).multiplyScalar(1.05 + 0.5 * rng());
     for (let s = 0; s < segs; s++) {
       pos[w] = p.x; pos[w + 1] = p.y; pos[w + 2] = p.z;
       o.copy(p).normalize();
@@ -240,13 +240,14 @@ export class Ball {
     this.view = view;
     this.small = small;
     const s = view.scene;
-    studio(s, { target: new THREE.Vector3(), reach: 7, box: 2.3, normalBias: 0.004, bias: -0.0008, mapSize: small ? 2048 : 4096, shade: 0.5,
-      keyDir: [-0.5, 0.75, 0.45], fillDir: [0.8, 0.25, 0.55], rimDir: [0.1, 0.5, -0.85], key: 1.6, sky: 1.4, soft: 2.5 });
+    studio(s, { target: new THREE.Vector3(), reach: 7, box: 2.3, normalBias: 0.004, bias: -0.0008, mapSize: small ? 2048 : 4096,
+      keyDir: [-0.5, 0.75, 0.45], fillDir: [0.8, 0.25, 0.55], rimDir: [0.1, 0.5, -0.85], key: 1.45, sky: 1.9, soft: 3, shade: 0.55 });
 
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), tableMaterial(40));
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -1;
     ground.receiveShadow = true;
+    ground.material.color.setScalar(0.8);   // the ball is lit brighter than the other views; keep the table the same tone
     s.add(ground);
 
     this.material = new THREE.MeshPhysicalMaterial({ map: yarnTex, bumpMap: bumpTex, bumpScale: 0.4, roughness: 1, vertexColors: true, sheen: 0.4, sheenRoughness: 0.85 });
@@ -262,9 +263,9 @@ export class Ball {
     this.core = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), this.coreMat);
     this.mesh.add(this.core);
     // Up close the strands get a coat of fine fibers.
-    this.fuzz = fuzzShells(this.mesh, { map: yarnTex, vertexColors: true }, this.relief.uniform, 1);
+    this.fuzz = fuzzShells(this.mesh, { map: yarnTex, vertexColors: true }, this.relief.uniform, 1, 5);
     view.onRender.push((zoom) => this.fuzz.show(!small && this.fine && zoom > 1.25));
-    this.hairs = hairMesh(0.65);
+    this.hairs = hairMesh(0.55);
     this.mesh.add(this.hairs);
     s.add(this.mesh);
     this.Rb = 0;
@@ -291,7 +292,7 @@ export class Ball {
     this.coreTex.needsUpdate = true;
     this.hairs.material.uniforms.uWidth.value = (fiberStats(spec).wf * 1.3) / this.ball.top;
     this.hairs.geometry.dispose();
-    this.hairs.geometry = buildHairs(this.ball, Math.round(spec.fuzz * (this.small ? 12000 : 42000)), spec);
+    this.hairs.geometry = buildHairs(this.ball, Math.round(spec.fuzz * (this.small ? 12000 : 48000)), spec);
     this.material.sheen = 0.08 + 0.3 * spec.fuzz;
     this.material.sheenColor.copy(lin).multiplyScalar(1.15).addScalar(0.02);
     this.view.invalidate();

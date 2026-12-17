@@ -14,7 +14,7 @@ export function paintYarn(spec, colorCanvas, bumpCanvas) {
   const pxV = TH / (2 * Math.PI);   // pixels per yarn radius, around
 
   ctx.globalAlpha = btx.globalAlpha = 1;
-  ctx.fillStyle = `rgb(${avg.map((c) => Math.round(c * 0.82)).join(',')})`;
+  ctx.fillStyle = `rgb(${avg.map((c) => Math.round(c * 0.9)).join(',')})`;
   ctx.fillRect(0, 0, TW, TH);
   btx.fillStyle = '#505050';
   btx.fillRect(0, 0, TW, TH);
@@ -53,17 +53,17 @@ export function paintYarn(spec, colorCanvas, bumpCanvas) {
 
   // Fibers of one colour cling together in tufts: each patch of the surface leans
   // towards one colour of the recipe. This keeps the heather flecked from a distance.
-  const CU = 28, CV = 5, lean = new Uint8Array(CU * CV);
+  const CU = 36, CV = 6, lean = new Uint8Array(CU * CV);
   for (let i = 0; i < lean.length; i++) lean[i] = pick(cum, rng());
   const fiberStyle = (x = -1, y = 0) => {
     let ci = pick(cum, rng());
-    if (x >= 0 && rng() < 0.3) {
+    if (x >= 0 && rng() < 0.58) {
       const cu = Math.floor((x / TW) * CU) % CU, cv = (((Math.floor((y / TH) * CV) % CV) + CV) % CV);
       ci = lean[cv * CU + cu];
     }
     // In the body of the yarn the fibers sit packed between others, which mutes
     // each one towards the blend. Stray fibers on top (x < 0) keep their own colour.
-    const c = colors[ci].rgb, k = x >= 0 ? 0.22 : 0;
+    const c = colors[ci].rgb, k = x >= 0 ? 0.1 : 0;
     const j = 0.9 + 0.2 * rng();
     const ch = (i) => Math.min(255, (c[i] * (1 - k) + avg[i] * k) * j) | 0;
     return [ch(0), ch(1), ch(2)];
@@ -83,7 +83,7 @@ export function paintYarn(spec, colorCanvas, bumpCanvas) {
   const { ply: Pp, single: Ps } = pitches(tau);
   let m = 0;
   // A wide pass of fiber bundles first, single fibers over it.
-  const passes = [{ every: 20, width: 6, alpha: 0.9 }, { every: 1, width: 1, alpha: 0.85 }];
+  const passes = [{ every: 14, width: 7, alpha: 0.9 }, { every: 1, width: 1, alpha: 0.5 }];
   if (n > 1) {
     // Plies show as diagonal bands. A fiber crosses its band from one groove to the other.
     m = Math.max(1, Math.round((n * LT) / Pp));
@@ -108,7 +108,7 @@ export function paintYarn(spec, colorCanvas, bumpCanvas) {
     const LUT = 1024, shade = new Float32Array(LUT);
     for (let i = 0; i < LUT; i++) {
       const sn = Math.sin((Math.PI * (i + 0.5)) / LUT);
-      shade[i] = 0.74 + 0.26 * Math.pow(sn, 0.6);
+      shade[i] = 0.7 + 0.3 * Math.pow(sn, 0.45);
     }
     const img = ctx.getImageData(0, 0, TW, TH), d = img.data;
     for (let y = 0; y < TH; y++) {
@@ -139,7 +139,7 @@ export function paintYarn(spec, colorCanvas, bumpCanvas) {
   ctx.lineWidth = btx.lineWidth = lw;
 
   // Loose surface fibers lie over the structure and soften it.
-  const loose = Math.round(fuzz * 5000);
+  const loose = Math.round((0.1 + fuzz) * 9000);
   ctx.lineWidth = btx.lineWidth = Math.max(1, lw * 0.55);
   const pts = new Float32Array(10);
   for (let f = 0; f < loose; f++) {
