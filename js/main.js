@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WEIGHTS, PLIES, ROW_RATIO, makeSpec, clamp } from './config.js';
+import { WEIGHTS, PLIES, ROW_RATIO, makeSpec, clamp, inSlices } from './config.js';
 import { paintYarn, TW, TH } from './texture.js';
 import { buildYarn, yarnMaterial, yarnGround } from './yarn.js';
 import { View } from './view.js';
@@ -277,39 +277,48 @@ function init3d() {
   }
 }
 
-// The strand is rebuilt first and shown at once; the knitted views follow.
+// Each view is rebuilt in turn, the strand first, in short slices of work so the
+// controls stay responsive. A newer change drops the build in progress.
 let run = 0;
 function apply() {
   const spec = makeSpec(state), mine = ++run;
-  const built = buildYarn(spec, { maxFibers: small ? 2500 : 7000 });
-  yarnMesh.geometry.dispose();
-  yarnMesh.geometry = built.geometry;
-  for (const [k, v] of Object.entries(built.uniforms)) yarnMesh.material.uniforms[k].value = v;
-  views.yarn.invalidate();
-
-  setTimeout(() => {
-    if (mine !== run) return;
-    paintYarn(spec, colorCanvas, bumpCanvas);
-    colorTex.needsUpdate = bumpTex.needsUpdate = true;
-    ball.update(spec);
-    swatch.update(spec);
-    sweater.update(spec);
-  }, 30);
-
-  const meta = (name, text) => { document.querySelector(`.view[data-view=${name}] .meta`).textContent = text; };
+  const fig = (name) => document.querySelector(`.view[data-view=${name}]`);
+  const meta = (name, text) => { fig(name).querySelector('.meta').textContent = text; };
   const w = spec.weight;
-  meta('yarn', `${state.ply === 1 ? 'Singles' : state.ply + '-ply'} ${w.name.toLowerCase()} · about ${w.dia} mm · ${built.fibers.toLocaleString('en')} fibers drawn`);
+  const strand = `${state.ply === 1 ? 'Singles' : state.ply + '-ply'} ${w.name.toLowerCase()} · about ${w.dia} mm`;
+  meta('yarn', strand);
   meta('swatch', `10 × 10 cm · ${w.gauge} sts × ${Math.round(w.gauge * ROW_RATIO)} rows · garter border`);
   meta('ball', 'hand-wound');
   meta('sweater', 'Raglan pullover, laid flat · 2×2 rib');
   history.replaceState(null, '', '#' + encode(state));
+  for (const name of Object.keys(views)) fig(name).classList.add('busy');
+  const done = (name) => fig(name).classList.remove('busy');
+
+  inSlices((function* () {
+    const built = yield* buildYarn(spec, { maxFibers: small ? 2500 : 7000 });
+    yarnMesh.geometry.dispose();
+    yarnMesh.geometry = built.geometry;
+    for (const [k, v] of Object.entries(built.uniforms)) yarnMesh.material.uniforms[k].value = v;
+    views.yarn.invalidate();
+    meta('yarn', `${strand} · ${built.fibers.toLocaleString('en')} fibers drawn`);
+    done('yarn');
+
+    yield* paintYarn(spec, colorCanvas, bumpCanvas);
+    colorTex.needsUpdate = bumpTex.needsUpdate = true;
+    yield;
+    for (const [name, part] of [['ball', ball], ['swatch', swatch], ['sweater', sweater]]) {
+      yield* part.update(spec);
+      done(name);
+      yield;
+    }
+  })(), () => mine === run).catch((err) => console.error(err));
 }
 
 let timer = 0;
 function schedule() {
   if (!views) return;
   clearTimeout(timer);
-  timer = setTimeout(apply, 140);
+  timer = setTimeout(apply, 60);
 }
 
 renderPresets();

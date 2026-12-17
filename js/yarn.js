@@ -1,7 +1,7 @@
 // Close-up of the yarn: every fiber is a camera-facing ribbon shaded as a thin,
 // scaly, slightly translucent cylinder.
 import * as THREE from 'three';
-import { plyGeom, pitches, fiberStats, mulberry32, pick, smoothstep } from './config.js';
+import { plyGeom, pitches, fiberStats, mulberry32, pick, smoothstep, due } from './config.js';
 
 const NOISE = /* glsl */ `
 float hash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
@@ -126,7 +126,7 @@ export function yarnGround(bg, depth = 1.9) {
   return m;
 }
 
-export function buildYarn(spec, { maxFibers = 7000, points = 170, L = 34 } = {}) {
+export function* buildYarn(spec, { maxFibers = 7000, points = 170, L = 34 } = {}) {
   const rng = mulberry32(11);
   const { n, tau, fuzz, colors, cum, avg } = spec;
   const { a, rp } = plyGeom(n);
@@ -191,6 +191,7 @@ export function buildYarn(spec, { maxFibers = 7000, points = 170, L = 34 } = {})
   }
 
   for (let f = 0; f < N; f++) {
+    if (due()) yield;
     const th0 = (2 * Math.PI * (f % n)) / n;
     const loose = 1 + fuzz * 0.16 * rng() ** 3;
     // Only fibers near the surface of a ply can be seen, so they all go there.
@@ -220,6 +221,7 @@ export function buildYarn(spec, { maxFibers = 7000, points = 170, L = 34 } = {})
 
   // Fly-away fibers leave the surface and form the halo.
   for (let f = 0; f < Nf; f++) {
+    if (due()) yield;
     const th0 = (2 * Math.PI * Math.floor(rng() * n)) / n;
     // Most are short fuzz that barely leaves the surface; a few reach far out.
     const far = rng() < 0.2;

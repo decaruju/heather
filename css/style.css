@@ -102,3 +102,6 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 0; }
   .view[data-view=yarn] { height: 34vh; }
   .stage.solo .view.on { height: 86vh; }
 }
+
+/* A view whose fibers are still being rebuilt. */
+.view.busy figcaption .meta::after { content: ' · updating…'; }

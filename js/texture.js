@@ -1,11 +1,11 @@
 // Paints the surface of the yarn, unrolled: u runs along the yarn, v around it.
 // Every streak is one fiber, coloured by the recipe. Both canvases tile in u and v.
-import { LT, pitches, mulberry32, fiberStats, pick } from './config.js';
+import { LT, pitches, mulberry32, fiberStats, pick, due } from './config.js';
 
 export const TW = 2048;
 export const TH = 512;
 
-export function paintYarn(spec, colorCanvas, bumpCanvas) {
+export function* paintYarn(spec, colorCanvas, bumpCanvas) {
   const rng = mulberry32(7);
   const ctx = colorCanvas.getContext('2d', { willReadFrequently: true });
   const btx = bumpCanvas.getContext('2d', { willReadFrequently: true });
@@ -93,6 +93,7 @@ export function paintYarn(spec, colorCanvas, bumpCanvas) {
     const SEG = 10;
     const pts = new Float32Array((SEG + 1) * 2);
     for (const pass of passes) for (let f = 0; f < count; f += pass.every) {
+      if (due()) yield;
       const j = Math.floor(rng() * n), x0 = rng() * LT;
       const s0 = rng() * 0.3, s1 = 1 - rng() * 0.3;
       for (let k = 0; k <= SEG; k++) {
@@ -113,6 +114,7 @@ export function paintYarn(spec, colorCanvas, bumpCanvas) {
     }
     const img = ctx.getImageData(0, 0, TW, TH), d = img.data;
     for (let y = 0; y < TH; y++) {
+      if (due()) yield;
       const qy = (n * y) / TH;
       for (let x = 0; x < TW; x++) {
         const q = qy - (m * x) / TW;
@@ -128,6 +130,7 @@ export function paintYarn(spec, colorCanvas, bumpCanvas) {
     const count = Math.min(45000, Math.round((3 * TW * TH) / (3.5 * pxU * lw)));
     const pts = new Float32Array(8);
     for (const pass of passes) for (let f = 0; f < count; f += pass.every) {
+      if (due()) yield;
       const len = 2 + 3 * rng(), x0 = rng() * LT, v0 = rng();
       for (let k = 0; k < 4; k++) {
         const x = x0 + (len * k) / 3;
@@ -144,6 +147,7 @@ export function paintYarn(spec, colorCanvas, bumpCanvas) {
   ctx.lineWidth = btx.lineWidth = Math.max(1, lw * 0.55);
   const pts = new Float32Array(10);
   for (let f = 0; f < loose; f++) {
+    if (due()) yield;
     const x0 = rng() * TW, y0 = rng() * TH;
     const ang = (rng() - 0.5) * 1.7, len = 0.3 + 1.1 * rng();
     const ex = Math.cos(ang) * len * pxU, ey = Math.sin(ang) * len * pxV;

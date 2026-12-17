@@ -1,7 +1,7 @@
 // A raglan pullover, laid flat. Real stitch geometry is rendered once into a tiling
 // fabric texture (colour + normals), which then dresses the garment.
 import * as THREE from 'three';
-import { LT, ROW_RATIO, YARN_R, smooth, lerp, clamp, fiberStats, mulberry32, pick } from './config.js';
+import { LT, ROW_RATIO, YARN_R, smooth, lerp, clamp, fiberStats, mulberry32, pick, due, atOnce } from './config.js';
 import { buildKnit, buildHairs } from './knit.js';
 import { buildBundle } from './ball.js';
 import { hairMesh, hairGeometry } from './hairs.js';
@@ -139,7 +139,7 @@ function raglanStrip(sx, w) {
 
 // Loose fibers standing off the garment itself: the baked fabric is flat, so up
 // close real hairs give it the fuzz a knitted surface has. `len` is in cm.
-function garmentHairs(meshes, count, spec, len) {
+function* garmentHairs(meshes, count, spec, len) {
   const rng = mulberry32(77), SEG = 3;
   // Triangles of every panel, picked in proportion to their area.
   const tris = [], cum = [];
@@ -160,6 +160,7 @@ function garmentHairs(meshes, count, spec, len) {
   const c = new THREE.Color();
   let o = 0;
   for (let h = 0; h < count; h++) {
+    if (due()) yield;
     const want = rng() * total;
     let lo = 0, hi = cum.length - 1;
     while (lo < hi) { const mid = (lo + hi) >> 1; if (cum[mid] < want) lo = mid + 1; else hi = mid; }
@@ -183,7 +184,7 @@ function garmentHairs(meshes, count, spec, len) {
       o += 6; x = ex; y = ey; z = ez;
     }
   }
-  return hairGeometry(pos, col);
+  return yield* hairGeometry(pos, col);
 }
 
 export class Sweater {
@@ -198,8 +199,8 @@ export class Sweater {
     const common = { cols: TILE_COLS + 4, rows: TILE_ROWS + 4, rh, r, texLen: LT * r, periodCols: TILE_COLS, periodRows: TILE_ROWS, pps: PPS, radial: RADIAL };
     const isPurl = (i) => (((i % 4) + 4) % 4) >= 2;
     this.tiles = [
-      { knit: buildKnit({ ...common, seed: 21 }) },
-      { knit: buildKnit({ ...common, seed: 22, purl: (i) => isPurl(i), zoff: (i) => (isPurl(i) ? -0.35 * r : 0.35 * r) }) },
+      { knit: atOnce(buildKnit({ ...common, seed: 21 })) },
+      { knit: atOnce(buildKnit({ ...common, seed: 22, purl: (i) => isPurl(i), zoff: (i) => (isPurl(i) ? -0.35 * r : 0.35 * r) })) },
     ];
     const rtOpts = { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, samples: 4 };
     const aniso = view.renderer.capabilities.getMaxAnisotropy();
@@ -281,7 +282,9 @@ export class Sweater {
       { minAzimuthAngle: -1.3, maxAzimuthAngle: 1.3, minPolarAngle: 0.3, maxPolarAngle: 2.85 });
   }
 
-  update(spec) {
+  // Every fiber is built first, a slice at a time; the fabric is then baked and
+  // swapped in at one go, so a build that is dropped halfway changes nothing.
+  *update(spec) {
     const renderer = this.view.renderer;
     const lin = new THREE.Color().setRGB(spec.avg[0] / 255, spec.avg[1] / 255, spec.avg[2] / 255, THREE.SRGBColorSpace);
     const w = 10 / spec.weight.gauge; // stitch width in cm
@@ -289,21 +292,32 @@ export class Sweater {
       this.gauge = spec.weight.gauge;
       this.strips.forEach((m, i) => { m.geometry.dispose(); m.geometry = raglanStrip(i ? 1 : -1, w); });
     }
+    this.relief(spec, RADIAL, this.tiles[0].knit.stitchLen / PPS / YARN_R);
+    const built = [];
+    for (const t of this.tiles) {
+      const tn = t.knit.geometry.attributes.normal.array;
+      const hairs = yield* buildHairs(t.knit, Math.round(spec.fuzz * (TILE_COLS + 4) * (TILE_ROWS + 4) * 14), spec);
+      const bundle = yield* buildBundle(t.knit.geometry, (TILE_COLS + 4) * (TILE_ROWS + 4) * 45, spec, this.relief.uniform.value, RADIAL,
+        { R: YARN_R, seen: (i) => tn[i * 3 + 2] > 0.15, flat: true });
+      built.push({ hairs, bundle });
+    }
+    const rad = spec.weight.dia / 20; // yarn radius in cm
+    const fuzz = this.fine ? yield* garmentHairs(this.panels, Math.round(40000 + 160000 * spec.fuzz), spec, rad * 3.2) : null;
+
     this.bakeHairs.material.uniforms.uWidth.value = fiberStats(spec).wf * 1.3 * YARN_R;
     this.bakeBundle.material.uniforms.uWidth.value = fiberStats(spec).wf * 1.5 * YARN_R;
-    this.relief(spec, RADIAL, this.tiles[0].knit.stitchLen / PPS / YARN_R);
-    for (const t of this.tiles) {
+    for (let k = 0; k < this.tiles.length; k++) {
+      const t = this.tiles[k];
+      if (k) yield;
       this.bakeMesh.geometry = t.knit.geometry;
       this.colorMat.uniforms.zLo.value = t.knit.zMin * 0.8;
       this.colorMat.uniforms.zHi.value = t.knit.zMax * 0.75;
       this.bakeMesh.material = this.colorMat;
       this.bakeHairs.geometry.dispose();
-      this.bakeHairs.geometry = buildHairs(t.knit, Math.round(spec.fuzz * (TILE_COLS + 4) * (TILE_ROWS + 4) * 14), spec);
+      this.bakeHairs.geometry = built[k].hairs;
       this.bakeHairs.visible = true;
-      const tn = t.knit.geometry.attributes.normal.array;
       this.bakeBundle.geometry.dispose();
-      this.bakeBundle.geometry = buildBundle(t.knit.geometry, (TILE_COLS + 4) * (TILE_ROWS + 4) * 45, spec, this.relief.uniform.value, RADIAL,
-        { R: YARN_R, seen: (i) => tn[i * 3 + 2] > 0.15, flat: true });
+      this.bakeBundle.geometry = built[k].bundle;
       this.bakeBundle.visible = true;
       this.bakeScene.background.copy(lin).multiplyScalar(0.12);
       renderer.setRenderTarget(t.color);
@@ -319,13 +333,12 @@ export class Sweater {
       }
       t.material.sheen = 0.03 + 0.12 * spec.fuzz;
       t.material.sheenColor.copy(lin).multiplyScalar(1.15).addScalar(0.02);
+      renderer.setRenderTarget(null);
     }
-    renderer.setRenderTarget(null);
-    if (this.fine) {
-      const rad = spec.weight.dia / 20; // yarn radius in cm
+    if (fuzz) {
       this.fuzzHairs.material.uniforms.uWidth.value = fiberStats(spec).wf * 1.6 * rad;
       this.fuzzHairs.geometry.dispose();
-      this.fuzzHairs.geometry = garmentHairs(this.panels, Math.round(40000 + 160000 * spec.fuzz), spec, rad * 3.2);
+      this.fuzzHairs.geometry = fuzz;
     }
     this.view.invalidate();
   }

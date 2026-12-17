@@ -1,13 +1,13 @@
 // Knitted fabric as real geometry: one tube per row, following the path of the yarn
 // through its loops. Units are stitch widths.
 import * as THREE from 'three';
-import { mulberry32, smooth, lerp, pick } from './config.js';
+import { mulberry32, smooth, lerp, pick, due } from './config.js';
 import { hairGeometry } from './hairs.js';
 
 const LOOP_A = 1.5; // how far the loop bulges sideways
 const LIFT = 1.0;   // how much the base of a loop lies over the head of the loop below
 
-export function buildKnit({
+export function* buildKnit({
   cols, rows, rh, r, purl = null, zoff = null, pps = 20, radial = 8,
   texLen, periodCols = 0, periodRows = 0, seed = 3,
 }) {
@@ -45,6 +45,7 @@ export function buildKnit({
   for (let k = 0; k <= radial; k++) { cosA.push(Math.cos((TAU * k) / radial)); sinA.push(Math.sin((TAU * k) / radial)); }
 
   for (let j = 0; j < rows; j++) {
+    if (due()) yield;
     const path = new Float32Array(P * 3);
     for (let p = 0; p < P; p++) {
       const f = p / pps, i0 = Math.min(cols - 1, Math.floor(f)), fr = f - i0;
@@ -113,12 +114,13 @@ export function buildKnit({
 }
 
 // Short loose fibers standing off the fabric surface.
-export function buildHairs(knit, count, spec, seed = 5) {
+export function* buildHairs(knit, count, spec, seed = 5) {
   const rng = mulberry32(seed), SEG = 5;
   const pos = new Float32Array(count * SEG * 6), col = new Float32Array(count * SEG * 6);
   const c = new THREE.Color();
   let o = 0;
   for (let hq = 0; hq < count; hq++) {
+    if (due()) yield;
     const path = knit.paths[Math.floor(rng() * knit.paths.length)];
     const p = Math.floor(rng() * (path.length / 3)) * 3;
     let dx = rng() * 2 - 1, dy = rng() * 2 - 1, dz = rng() * 1.2 - 0.1;
@@ -136,5 +138,5 @@ export function buildHairs(knit, count, spec, seed = 5) {
       o += 6; x = nx; y = ny; z = nz;
     }
   }
-  return hairGeometry(pos, col);
+  return yield* hairGeometry(pos, col);
 }

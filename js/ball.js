@@ -1,7 +1,7 @@
 // A hand-wound ball: bands of parallel wraps, each band laid over the last in a
 // new direction. Thinner yarn makes a ball with more, finer wraps.
 import * as THREE from 'three';
-import { LT, mulberry32, clamp, pick, smoothstep, fiberStats } from './config.js';
+import { LT, mulberry32, clamp, pick, smoothstep, fiberStats, due } from './config.js';
 import { studio, tableMaterial, plyRelief, fuzzShells } from './lighting.js';
 import { hairMesh, hairGeometry } from './hairs.js';
 
@@ -11,7 +11,7 @@ const TAPC = [0, 1, 0.5, -0.5, -1, -0.5, 0.5], TAPS = [0, 0, 0.866, 0.866, 0, -0
 // Units: yarn radius = 1. Rb is the radius of the ball.
 // Wraps are laid one after the other over a height map of the ball, so each
 // strand rests on the ones wound before it instead of passing through them.
-function buildBall(Rb, radial, SEG) {
+function* buildBall(Rb, radial, SEG) {
   const rng = mulberry32(31);
   const perBand = Math.max(4, Math.round((clamp(0.56 - (Rb - 35) * 0.009, 0.34, 0.56) * Rb) / PITCH));
   const Rc = Rb - 8;
@@ -86,6 +86,7 @@ function buildBall(Rb, radial, SEG) {
     // The wraps of a band wander together, so neighbours never cut into each other.
     const ph = rng() * 6.283, wob = (0.1 + 0.2 * rng()) / Rb;
     for (let j = 0; j < perBand; j++) {
+      if (due()) yield;
       const h0 = (shift + (j - (perBand - 1) / 2) * PITCH + (rng() - 0.5) * 0.08) / Rb;
       for (let k = 0; k < M; k++) {
         const th = (k / M) * 6.28318530718;
@@ -177,6 +178,7 @@ function buildBall(Rb, radial, SEG) {
   // middle of the ball, receive less light.
   const occ = new Float32Array(pos.length);
   for (let v = 0; v < pos.length; v += 3) {
+    if (v % 3000 === 0 && due()) yield;
     const cx = pos[v] - nor[v], cy = pos[v + 1] - nor[v + 1], cz = pos[v + 2] - nor[v + 2];
     const r = Math.hypot(cx, cy, cz), ox = cx / r, oy = cy / r, oz = cz / r;
     // How far the strand lies under the surface, averaged over a few spots
@@ -201,12 +203,13 @@ function buildBall(Rb, radial, SEG) {
 }
 
 // Stray fibers curling over the surface of the ball.
-function buildHairs(ball, count, spec) {
+function* buildHairs(ball, count, spec) {
   const rng = mulberry32(41), LONG = 18, SHORT = 5;
   const pos = new Float32Array(count * LONG * 6), col = new Float32Array(count * LONG * 6);
   const p = new THREE.Vector3(), t = new THREE.Vector3(), o = new THREE.Vector3(), c = new THREE.Color();
   let w = 0;
   for (let h = 0; h < count; h++) {
+    if (due()) yield;
     o.set(rng() * 2 - 1, rng() * 2 - 1, rng() * 2 - 1).normalize();
     p.copy(o).multiplyScalar(ball.surface(o.x, o.y, o.z) + 0.05 + rng() * 0.5);
     t.set(rng() * 2 - 1, rng() * 2 - 1, rng() * 2 - 1).cross(o).normalize();
@@ -231,7 +234,7 @@ function buildHairs(ball, count, spec) {
       w += 6;
     }
   }
-  return hairGeometry(pos.subarray(0, w), col.subarray(0, w));
+  return yield* hairGeometry(pos.subarray(0, w), col.subarray(0, w));
 
 }
 
@@ -242,7 +245,7 @@ function buildHairs(ball, count, spec) {
 // light, `seen(i)` says whether vertex i is on a visible side, and `shadow(x, y, z)`
 // how much key light reaches a point (1 = all of it). `flat` leaves the fibers
 // unshaded, for baking into a texture that is lit later.
-export function buildBundle(g, count, spec, ply, radial, { R = 1, light = [0, 0, 1], seen, shadow = null, flat = false }) {
+export function* buildBundle(g, count, spec, ply, radial, { R = 1, light = [0, 0, 1], seen, shadow = null, flat = false }) {
   const P = g.attributes.position.array, N = g.attributes.normal.array;
   const A = g.attributes.aAxis.array, UV = g.attributes.uv.array, O = g.attributes.color ? g.attributes.color.array : null;
   const ring = radial + 1, nv = P.length / 3, K = 10, rng = mulberry32(97);
@@ -256,6 +259,7 @@ export function buildBundle(g, count, spec, ply, radial, { R = 1, light = [0, 0,
   // Fibers come in tufts: a handful that lie side by side and lift together.
   let tuft = 0, tuftI = 0, tuftDir = 0, tuftAmp = 0, tuftPh = 0, tuftCol = 0, tuftLit = 1;
   for (let f = 0; f < count; f++) {
+    if (due()) yield;
     let i = -1;
     if (tuft > 0) {
       tuft--;
@@ -316,7 +320,7 @@ export function buildBundle(g, count, spec, ply, radial, { R = 1, light = [0, 0,
       px = pt[0]; py = pt[1]; pz = pt[2]; shade = lit;
     }
   }
-  return hairGeometry(pos.subarray(0, w), col.subarray(0, w), wide);
+  return yield* hairGeometry(pos.subarray(0, w), col.subarray(0, w), wide);
 }
 
 export class Ball {
@@ -361,8 +365,8 @@ export class Ball {
   }
 
   // The outer strands, fiber by fiber.
-  fibers(spec) {
-    const ball = this.ball, O = ball.geo.attributes.color.array, L = [-0.5, 0.75, 0.45], ll = Math.hypot(...L);
+  *fibers(spec, ball) {
+    const O = ball.geo.attributes.color.array, L = [-0.5, 0.75, 0.45], ll = Math.hypot(...L);
     // Is the way to the key light blocked by other strands of the ball?
     const shadow = (x, y, z) => {
       let hit = 0;
@@ -372,33 +376,41 @@ export class Ball {
       }
       return 1 - 0.9 * Math.min(1, hit / 2);
     };
-    return buildBundle(ball.geo, 96000, spec, this.relief.uniform.value, 16, { light: L, seen: (i) => O[i * 3] > 0.5, shadow });
+    return yield* buildBundle(ball.geo, 96000, spec, this.relief.uniform.value, 16, { light: L, seen: (i) => O[i * 3] > 0.5, shadow });
   }
 
-  update(spec) {
+  // Everything is built first, a slice at a time, and swapped in at the end, so
+  // a build that is dropped halfway leaves the ball as it was.
+  *update(spec) {
     // A ball about 8 cm across, measured in yarn radii.
     const Rb = Math.round(clamp(80 / spec.weight.dia, 22, 60));
+    let { ball, fine, seg } = this;
     if (Rb !== this.Rb) {
-      this.Rb = Rb;
-      this.fine = Rb <= 40 && !this.small;
-      this.seg = this.fine ? Math.min(480, Math.round((6.283 * Rb) / 0.45)) : 192;
-      this.ball = buildBall(Rb, this.fine ? 16 : 8, this.seg);
-      this.mesh.geometry.dispose();
-      this.mesh.geometry = this.ball.geo;
-      this.core.scale.setScalar(this.ball.core);
-      this.mesh.scale.setScalar(1 / this.ball.top);
+      fine = Rb <= 40 && !this.small;
+      seg = fine ? Math.min(480, Math.round((6.283 * Rb) / 0.45)) : 192;
+      ball = yield* buildBall(Rb, fine ? 16 : 8, seg);
     }
-    this.relief(spec, this.fine ? 16 : 8, (6.283 * this.Rb) / this.seg);
+    this.relief(spec, fine ? 16 : 8, (6.283 * Rb) / seg);
+    const hairs = yield* buildHairs(ball, Math.round(spec.fuzz * (this.small ? 12000 : 48000)), spec);
+    const bundle = fine ? yield* this.fibers(spec, ball) : new THREE.BufferGeometry();
+
+    if (ball !== this.ball) {
+      this.Rb = Rb; this.fine = fine; this.seg = seg; this.ball = ball;
+      this.mesh.geometry.dispose();
+      this.mesh.geometry = ball.geo;
+      this.core.scale.setScalar(ball.core);
+      this.mesh.scale.setScalar(1 / ball.top);
+    }
     this.fuzz.update(spec);
     const lin = new THREE.Color().setRGB(spec.avg[0] / 255, spec.avg[1] / 255, spec.avg[2] / 255, THREE.SRGBColorSpace);
     this.coreMat.color.setScalar(0.38);
     this.coreTex.needsUpdate = true;
-    this.hairs.material.uniforms.uWidth.value = (fiberStats(spec).wf * 1.3) / this.ball.top;
+    this.hairs.material.uniforms.uWidth.value = (fiberStats(spec).wf * 1.3) / ball.top;
     this.hairs.geometry.dispose();
-    this.hairs.geometry = buildHairs(this.ball, Math.round(spec.fuzz * (this.small ? 12000 : 48000)), spec);
-    this.bundle.material.uniforms.uWidth.value = (fiberStats(spec).wf * 1.75) / this.ball.top;
+    this.hairs.geometry = hairs;
+    this.bundle.material.uniforms.uWidth.value = (fiberStats(spec).wf * 1.75) / ball.top;
     this.bundle.geometry.dispose();
-    this.bundle.geometry = this.fine ? this.fibers(spec) : new THREE.BufferGeometry();
+    this.bundle.geometry = bundle;
     this.material.sheen = 0.08 + 0.3 * spec.fuzz;
     this.material.sheenColor.copy(lin).multiplyScalar(1.15).addScalar(0.02);
     this.view.invalidate();

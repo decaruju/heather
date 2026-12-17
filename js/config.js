@@ -92,3 +92,30 @@ export function pick(cum, u) {
   for (let i = 0; i < cum.length; i++) if (u < cum[i]) return i;
   return cum.length - 1;
 }
+
+// Long builds are generators that give the page a turn now and then
+// (`if (due()) yield;`), so the controls stay responsive while they run.
+let sliceEnd = Infinity;
+export const due = () => performance.now() > sliceEnd;
+const channel = new MessageChannel();
+const turn = () => new Promise((res) => { channel.port1.onmessage = res; channel.port2.postMessage(0); });
+
+// Runs a build in short slices. Stops once alive() says a newer one replaced it;
+// resolves to whether it finished.
+export async function inSlices(gen, alive = () => true) {
+  for (;;) {
+    sliceEnd = performance.now() + 8;
+    const r = gen.next();
+    if (r.done) return true;
+    await turn();
+    if (!alive()) { gen.return(); return false; }
+  }
+}
+
+// Runs a build to its end in one go.
+export function atOnce(gen) {
+  sliceEnd = Infinity;
+  let r;
+  do r = gen.next(); while (!r.done);
+  return r.value;
+}

@@ -44,45 +44,54 @@ export class Swatch {
       { minAzimuthAngle: -1.3, maxAzimuthAngle: 1.3, minPolarAngle: 0.3, maxPolarAngle: 2.85 });
   }
 
-  update(spec) {
+  // Everything is built first, a slice at a time, and swapped in at the end, so
+  // a build that is dropped halfway leaves the swatch as it was.
+  *update(spec) {
     const cols = spec.weight.gauge, rows = Math.round(cols * ROW_RATIO), rh = 1 / ROW_RATIO;
+    let { knit, pps, radial } = this;
     if (cols !== this.gauge) {
-      this.gauge = cols;
       // Coarser tubes when there are many stitches, or on a small device.
       const fine = cols <= 24 && !this.small;
-      this.pps = fine ? 44 : 22; this.radial = fine ? 16 : 10;
+      pps = fine ? 44 : 22; radial = fine ? 16 : 10;
       const bc = Math.max(2, Math.round(cols * 0.1));
       const br = Math.max(4, 2 * Math.round((rows * 0.1) / 2));
-      this.knit = buildKnit({
-        cols, rows, rh, r: YARN_R, texLen: LT * YARN_R, pps: this.pps, radial: this.radial,
+      knit = yield* buildKnit({
+        cols, rows, rh, r: YARN_R, texLen: LT * YARN_R, pps, radial,
         purl: (i, j) => (i < bc || i >= cols - bc || j < br || j >= rows - br) && j % 2 === 1,
       });
+    }
+    this.relief(spec, radial, knit.stitchLen / pps / YARN_R);
+    const hairs = yield* buildHairs(knit, Math.round(spec.fuzz * cols * rows * (this.small ? 9 : 24)), spec);
+    let bundle = new THREE.BufferGeometry();
+    if (pps > 30) {
+      const N = knit.geometry.attributes.normal.array;
+      bundle = yield* buildBundle(knit.geometry, cols * rows * 70, spec, this.relief.uniform.value, radial,
+        { R: YARN_R, light: [-0.55, 0.6, 0.58], seen: (i) => N[i * 3 + 2] > 0.15 });
+    }
+
+    if (knit !== this.knit) {
+      this.gauge = cols; this.pps = pps; this.radial = radial; this.knit = knit;
       this.mesh.geometry.dispose();
-      this.mesh.geometry = this.knit.geometry;
+      this.mesh.geometry = knit.geometry;
       const w = 10 / cols;
       this.mesh.scale.setScalar(w);
-      this.table.position.z = this.knit.zMin * w - 0.01;
+      this.table.position.z = knit.zMin * w - 0.01;
       this.cols = cols; this.rows = rows;
       this.back.scale.set(cols - 0.6, rows * rh - 0.5, 1);
-      this.back.position.z = this.knit.zMin * 0.35;
+      this.back.position.z = knit.zMin * 0.35;
     }
     this.backMat.color.setRGB(...spec.avg.map((c) => (c / 255) * 0.04), THREE.SRGBColorSpace);
     this.fuzz.update(spec);
-    this.relief(spec, this.radial, this.knit.stitchLen / this.pps / YARN_R);
     const lin = spec.avg.map((c) => c / 255);
     this.material.sheen = 0.08 + 0.3 * spec.fuzz;
     this.material.sheenColor.setRGB(...lin.map((c) => Math.min(1, c * 1.15 + 0.06)), THREE.SRGBColorSpace);
-    this.hairs.material.uniforms.uWidth.value = fiberStats(spec).wf * 1.3 * YARN_R * (10 / this.cols);
+    this.hairs.material.uniforms.uWidth.value = fiberStats(spec).wf * 1.3 * YARN_R * (10 / cols);
     this.hairs.geometry.dispose();
-    this.hairs.geometry = buildHairs(this.knit, Math.round(spec.fuzz * cols * rows * (this.small ? 9 : 24)), spec);
+    this.hairs.geometry = hairs;
     this.hairs.visible = spec.fuzz > 0.02;
-    this.bundle.material.uniforms.uWidth.value = fiberStats(spec).wf * 2.0 * YARN_R * (10 / this.cols);
+    this.bundle.material.uniforms.uWidth.value = fiberStats(spec).wf * 2.0 * YARN_R * (10 / cols);
     this.bundle.geometry.dispose();
-    if (this.pps > 30) {
-      const N = this.knit.geometry.attributes.normal.array;
-      this.bundle.geometry = buildBundle(this.knit.geometry, cols * rows * 70, spec, this.relief.uniform.value, this.radial,
-        { R: YARN_R, light: [-0.55, 0.6, 0.58], seen: (i) => N[i * 3 + 2] > 0.15 });
-    } else this.bundle.geometry = new THREE.BufferGeometry();
+    this.bundle.geometry = bundle;
     this.view.invalidate();
   }
 }

@@ -2,6 +2,7 @@
 // faces the camera. A fiber narrower than a pixel is drawn one pixel wide and
 // faded by the same ratio, so fuzz is crisp up close and a faint halo from afar.
 import * as THREE from 'three';
+import { due } from './config.js';
 
 const VERT = /* glsl */ `
 uniform vec2 uRes;
@@ -59,11 +60,12 @@ export function hairMesh(opacity = 0.8, halo = 0) {
 
 // pos, col: two points per segment (x, y, z each), as for line segments.
 // `wide`, optional: relative thickness of each segment's fiber.
-export function hairGeometry(pos, col, wide) {
+export function* hairGeometry(pos, col, wide) {
   const segs = pos.length / 6;
   const p = new Float32Array(segs * 12), o = new Float32Array(segs * 12), c = new Float32Array(segs * 12);
   const side = new Int8Array(segs * 8), idx = new Uint32Array(segs * 6), wd = new Float32Array(segs * 4);
   for (let s = 0; s < segs; s++) {
+    if ((s & 511) === 0 && due()) yield;
     for (let v = 0; v < 4; v++) {
       const a = s * 6 + (v < 2 ? 0 : 3), b = s * 6 + (v < 2 ? 3 : 0), w = (s * 4 + v) * 3;
       p[w] = pos[a]; p[w + 1] = pos[a + 1]; p[w + 2] = pos[a + 2];
