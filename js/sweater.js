@@ -26,7 +26,7 @@ void main() {
   vec3 c = texture2D(map, vUv).rgb;
   // Deep between the stitches little light gets in.
   float dz = smoothstep(zLo, zHi, vZ);
-  float ao = mix(0.04, 1.2, dz * dz * dz);
+  float ao = mix(0.04, 1.13, dz * dz * dz);
   ao *= 0.62 + 0.38 * clamp(normalize(vN).z, 0.0, 1.0);
   gl_FragColor = vec4(c * ao, 1.0);
 }`;
