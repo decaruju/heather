@@ -11,7 +11,7 @@ export class Swatch {
     this.view = view;
     this.small = small;
     const s = view.scene;
-    studio(s, { target: new THREE.Vector3(), reach: 22, box: 8, normalBias: 0.012,
+    studio(s, { target: new THREE.Vector3(), reach: 22, box: 8, normalBias: 0.012, key: 2.75, sky: 1.2,
       keyDir: [-0.55, 0.6, 0.58], fillDir: [0.7, -0.2, 0.7], rimDir: [0.2, 0.9, 0.35] });
 
     this.table = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), tableMaterial(40));
@@ -33,10 +33,10 @@ export class Swatch {
     this.backMat = new THREE.MeshBasicMaterial();
     this.back = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.backMat);
     this.mesh.add(this.back);
-    this.hairs = hairMesh();
+    this.hairs = hairMesh(0.5);
     this.mesh.add(this.hairs);
     // Up close the stitches are drawn fiber by fiber.
-    this.bundle = hairMesh(0.8);
+    this.bundle = hairMesh(0.6, 1);
     this.mesh.add(this.bundle);
     view.onRender.push((zoom) => { this.bundle.visible = !small && this.pps > 30 && zoom > 1.2; });
     this.gauge = 0;
@@ -66,7 +66,7 @@ export class Swatch {
       this.back.scale.set(cols - 0.6, rows * rh - 0.5, 1);
       this.back.position.z = this.knit.zMin * 0.35;
     }
-    this.backMat.color.setRGB(...spec.avg.map((c) => (c / 255) * 0.28), THREE.SRGBColorSpace);
+    this.backMat.color.setRGB(...spec.avg.map((c) => (c / 255) * 0.09), THREE.SRGBColorSpace);
     this.fuzz.update(spec);
     this.relief(spec, this.radial, this.knit.stitchLen / this.pps / YARN_R);
     const lin = spec.avg.map((c) => c / 255);
@@ -76,7 +76,7 @@ export class Swatch {
     this.hairs.geometry.dispose();
     this.hairs.geometry = buildHairs(this.knit, Math.round(spec.fuzz * cols * rows * (this.small ? 9 : 24)), spec);
     this.hairs.visible = spec.fuzz > 0.02;
-    this.bundle.material.uniforms.uWidth.value = fiberStats(spec).wf * 1.5 * YARN_R * (10 / this.cols);
+    this.bundle.material.uniforms.uWidth.value = fiberStats(spec).wf * 2.0 * YARN_R * (10 / this.cols);
     this.bundle.geometry.dispose();
     if (this.pps > 30) {
       const N = this.knit.geometry.attributes.normal.array;

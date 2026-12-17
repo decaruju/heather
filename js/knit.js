@@ -87,7 +87,9 @@ export function buildKnit({
         axis[v * 3] = tx * 127; axis[v * 3 + 1] = ty * 127; axis[v * 3 + 2] = tz * 127;
         uv[v * 2] = u; uv[v * 2 + 1] = k / radial;
         // Strands deep in the fabric, and faces turned into it, receive less light.
-        const ao = (0.6 + 0.4 * smooth((pos[v * 3 + 2] - zLo) / (zHi - zLo))) * (0.85 + 0.15 * Math.max(0, nz));
+        // Deep between the stitches little light gets in.
+        const dz = smooth((pos[v * 3 + 2] - zLo) / (zHi - zLo));
+        const ao = (0.2 + 0.8 * dz * Math.sqrt(dz)) * (0.6 + 0.4 * Math.max(0, nz));
         occ[v * 3] = occ[v * 3 + 1] = occ[v * 3 + 2] = ao;
       }
       if (p < P - 1) {
