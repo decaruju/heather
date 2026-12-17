@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Heather — yarn blend previewer</title>
+<meta name="description" content="Blend fiber colors into a heather yarn and preview it as a strand, a knitted swatch and a sweater.">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js" } }
+</script>
+</head>
+<body>
+<div class="app">
+  <aside class="panel">
+    <header>
+      <h1>Heather</h1>
+      <p>Blend fibers, spin a yarn, see it knitted.</p>
+    </header>
+
+    <section>
+      <h2>Recipes</h2>
+      <div id="presets" class="chips"></div>
+      <div id="saved" class="chips"></div>
+      <form id="saveForm" class="save">
+        <input id="saveName" type="text" maxlength="24" placeholder="Name this yarn" aria-label="Name for this yarn">
+        <button type="submit">Save</button>
+      </form>
+    </section>
+
+    <section>
+      <h2>Fibers</h2>
+      <div id="blendBar" class="blend" aria-hidden="true"></div>
+      <div id="fibers"></div>
+      <button id="addFiber" class="ghost" type="button">+ Add fiber</button>
+    </section>
+
+    <section>
+      <h2>Yarn</h2>
+      <div class="field">
+        <span class="label">Ply</span>
+        <div id="ply" class="seg" role="group" aria-label="Ply"></div>
+      </div>
+      <div class="field">
+        <span class="label">Weight</span>
+        <div id="weight" class="seg wrap" role="group" aria-label="Weight"></div>
+      </div>
+      <label class="field">
+        <span class="label">Twist <output id="twistOut"></output></span>
+        <input id="twist" type="range" min="0" max="100" step="1">
+        <span class="ends"><span>soft</span><span>tight</span></span>
+      </label>
+      <label class="field">
+        <span class="label">Fuzz <output id="fuzzOut"></output></span>
+        <input id="fuzz" type="range" min="0" max="100" step="1">
+        <span class="ends"><span>smooth</span><span>hairy</span></span>
+      </label>
+    </section>
+
+    <section>
+      <button id="copyLink" class="primary" type="button">Copy share link</button>
+    </section>
+  </aside>
+
+  <main class="stage" id="stage">
+    <figure class="view" data-view="yarn">
+      <div class="canvas"></div>
+      <figcaption><b>Yarn</b><span class="meta"></span></figcaption>
+      <div class="tools">
+        <button type="button" data-act="save" title="Save as PNG">PNG</button>
+        <button type="button" data-act="expand" title="Enlarge">⤢</button>
+      </div>
+    </figure>
+    <figure class="view" data-view="swatch">
+      <div class="canvas"></div>
+      <figcaption><b>Swatch</b><span class="meta"></span></figcaption>
+      <div class="tools">
+        <button type="button" data-act="save" title="Save as PNG">PNG</button>
+        <button type="button" data-act="expand" title="Enlarge">⤢</button>
+      </div>
+    </figure>
+    <figure class="view" data-view="sweater">
+      <div class="canvas"></div>
+      <figcaption><b>Sweater</b><span class="meta"></span></figcaption>
+      <div class="tools">
+        <button type="button" data-act="save" title="Save as PNG">PNG</button>
+        <button type="button" data-act="expand" title="Enlarge">⤢</button>
+      </div>
+    </figure>
+    <p id="error" class="error" hidden></p>
+  </main>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
