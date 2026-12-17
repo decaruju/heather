@@ -259,7 +259,7 @@ export function buildBundle(g, count, spec, ply, radial, { R = 1, light = [0, 0,
     let i = -1;
     if (tuft > 0) {
       tuft--;
-      i = tuftI + Math.round((rng() - 0.5) * 2.6) + ring * Math.round((rng() - 0.5) * 2.6);
+      i = tuftI + Math.round((rng() - 0.5) * 4.4) + ring * Math.round((rng() - 0.5) * 4.4);
       if (i < 0 || i >= nv || i % ring >= radial || !seen(i)) i = -1;
     }
     const lone = i < 0;
@@ -281,11 +281,11 @@ export function buildBundle(g, count, spec, ply, radial, { R = 1, light = [0, 0,
     // Wool has fine and coarse hairs.
     const thick = 0.6 + 1.1 * rng() * rng();
     const u0 = UV[i * 2], v0 = UV[i * 2 + 1];
-    const theta = Math.atan(-(ply.y / ply.x) * (6.2832 / LT)) + tuftDir + (rng() - 0.5) * 0.22;
+    const theta = Math.atan(-(ply.y / ply.x) * (6.2832 / LT)) + tuftDir + (rng() - 0.5) * 0.45;
     // No two fibers alike: long and short, straight and crimped.
     const ct = Math.cos(theta), st = Math.sin(theta), step = 0.18 + 0.5 * rng() * rng() + 0.12 * rng();
     const crimp = 0.03 + 0.16 * rng() * rng(), cf = 1.2 + 1.6 * rng();
-    const base = 0.015 + 0.04 * rng(), amp = tuftAmp * (0.6 + 0.8 * rng()), ph = tuftPh + (rng() - 0.5) * 0.8;
+    const base = 0.015 + 0.04 * rng(), amp = tuftAmp * (0.3 + 1.1 * rng()), ph = tuftPh + (rng() - 0.5) * 2.2;
     // Which colours are common here: a patch of the blend, not the whole of it.
     const patch = hash(Math.floor(u0 * 2.63) * 12.99 + Math.floor(v0 * 3) * 78.23 + 3.1);
     // A tuft is mostly fibers of one colour, the more so the patchier the blend.
@@ -325,7 +325,7 @@ export class Ball {
     this.small = small;
     const s = view.scene;
     studio(s, { target: new THREE.Vector3(), reach: 7, box: 2.3, normalBias: 0.004, bias: -0.0008, mapSize: small ? 2048 : 4096,
-      keyDir: [-0.5, 0.75, 0.45], fillDir: [0.8, 0.25, 0.55], rimDir: [0.1, 0.5, -0.85], key: 3.2, sky: 2.05, soft: 3, shade: 0.72 });
+      keyDir: [-0.5, 0.75, 0.45], fillDir: [0.8, 0.25, 0.55], rimDir: [0.1, 0.5, -0.85], key: 3.05, sky: 1.95, soft: 3, shade: 0.72 });
 
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), tableMaterial(40));
     ground.rotation.x = -Math.PI / 2;
@@ -352,7 +352,7 @@ export class Ball {
     this.hairs = hairMesh(0.55);
     this.mesh.add(this.hairs);
     // Closer still, the outer strands are drawn fiber by fiber.
-    this.bundle = hairMesh(0.82, 1);
+    this.bundle = hairMesh(0.52, 1);
     this.mesh.add(this.bundle);
     view.onRender.push((zoom) => { this.bundle.visible = !small && this.fine && zoom > 1.25; });
     s.add(this.mesh);
@@ -396,7 +396,7 @@ export class Ball {
     this.hairs.material.uniforms.uWidth.value = (fiberStats(spec).wf * 1.3) / this.ball.top;
     this.hairs.geometry.dispose();
     this.hairs.geometry = buildHairs(this.ball, Math.round(spec.fuzz * (this.small ? 12000 : 48000)), spec);
-    this.bundle.material.uniforms.uWidth.value = (fiberStats(spec).wf * 1.5) / this.ball.top;
+    this.bundle.material.uniforms.uWidth.value = (fiberStats(spec).wf * 2.1) / this.ball.top;
     this.bundle.geometry.dispose();
     this.bundle.geometry = this.fine ? this.fibers(spec) : new THREE.BufferGeometry();
     this.material.sheen = 0.08 + 0.3 * spec.fuzz;
