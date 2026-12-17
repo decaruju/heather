@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { LT, ROW_RATIO, YARN_R, smooth, lerp, clamp, fiberStats } from './config.js';
 import { buildKnit, buildHairs } from './knit.js';
+import { buildBundle } from './ball.js';
 import { hairMesh } from './hairs.js';
 import { studio, tableMaterial, plyRelief, PLY_GLSL } from './lighting.js';
 
@@ -171,6 +172,11 @@ export class Sweater {
     this.bakeHairs.onBeforeRender = () => {};
     this.bakeHairs.material.uniforms.uRes.value.set(tileSize, tileSize);
     this.bakeScene.add(this.bakeHairs);
+    // The fibers the stitches are made of, baked into the fabric's colour.
+    this.bakeBundle = hairMesh(0.75);
+    this.bakeBundle.onBeforeRender = () => {};
+    this.bakeBundle.material.uniforms.uRes.value.set(tileSize, tileSize);
+    this.bakeScene.add(this.bakeBundle);
     this.colorMat = new THREE.ShaderMaterial({
       vertexShader: BAKE_VERT, fragmentShader: BAKE_FRAG,
       uniforms: { map: { value: yarnTex }, zLo: { value: 0 }, zHi: { value: 1 } },
@@ -225,6 +231,7 @@ export class Sweater {
       this.strips.forEach((m, i) => { m.geometry.dispose(); m.geometry = raglanStrip(i ? 1 : -1, w); });
     }
     this.bakeHairs.material.uniforms.uWidth.value = fiberStats(spec).wf * 1.3 * YARN_R;
+    this.bakeBundle.material.uniforms.uWidth.value = fiberStats(spec).wf * 1.5 * YARN_R;
     this.relief(spec, RADIAL, this.tiles[0].knit.stitchLen / PPS / YARN_R);
     for (const t of this.tiles) {
       this.bakeMesh.geometry = t.knit.geometry;
@@ -234,11 +241,17 @@ export class Sweater {
       this.bakeHairs.geometry.dispose();
       this.bakeHairs.geometry = buildHairs(t.knit, Math.round(spec.fuzz * (TILE_COLS + 4) * (TILE_ROWS + 4) * 14), spec);
       this.bakeHairs.visible = true;
+      const tn = t.knit.geometry.attributes.normal.array;
+      this.bakeBundle.geometry.dispose();
+      this.bakeBundle.geometry = buildBundle(t.knit.geometry, (TILE_COLS + 4) * (TILE_ROWS + 4) * 45, spec, this.relief.uniform.value, RADIAL,
+        { R: YARN_R, seen: (i) => tn[i * 3 + 2] > 0.15, flat: true });
+      this.bakeBundle.visible = true;
       this.bakeScene.background.copy(lin).multiplyScalar(0.12);
       renderer.setRenderTarget(t.color);
       renderer.render(this.bakeScene, this.bakeCam);
       this.bakeMesh.material = this.normalMat;
       this.bakeHairs.visible = false;
+      this.bakeBundle.visible = false;
       this.bakeScene.background.setRGB(0.5, 0.5, 1);
       renderer.setRenderTarget(t.normal);
       renderer.render(this.bakeScene, this.bakeCam);

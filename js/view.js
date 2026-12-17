@@ -77,7 +77,7 @@ export class View {
     const u = this.lens.material.uniforms;
     u.uNear.value = this.camera.near; u.uFar.value = this.camera.far;
     // As with a real lens, the closer the shot, the shallower the focus.
-    u.uStrength.value = this.lens.strength * Math.min(1, Math.max(0.12, 0.12 + (zoom - 1) / 2));
+    u.uStrength.value = this.lens.strength * Math.min(1.6, Math.max(0.12, 0.12 + (zoom - 1) / 2));
     r.setRenderTarget(this.lens.target);
     r.render(this.scene, this.camera);
     r.setRenderTarget(null);

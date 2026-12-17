@@ -240,8 +240,9 @@ function buildHairs(ball, count, spec) {
 // the bundle and back. Colours come in patches, as carded wool is never evenly mixed.
 // `R` is the yarn radius in the units of the geometry, `light` points to the key
 // light, `seen(i)` says whether vertex i is on a visible side, and `shadow(x, y, z)`
-// how much key light reaches a point (1 = all of it).
-export function buildBundle(g, count, spec, ply, radial, { R = 1, light, seen, shadow = null }) {
+// how much key light reaches a point (1 = all of it). `flat` leaves the fibers
+// unshaded, for baking into a texture that is lit later.
+export function buildBundle(g, count, spec, ply, radial, { R = 1, light = [0, 0, 1], seen, shadow = null, flat = false }) {
   const P = g.attributes.position.array, N = g.attributes.normal.array;
   const A = g.attributes.aAxis.array, UV = g.attributes.uv.array, O = g.attributes.color ? g.attributes.color.array : null;
   const ring = radial + 1, nv = P.length / 3, K = 10, rng = mulberry32(97);
@@ -278,7 +279,7 @@ export function buildBundle(g, count, spec, ply, radial, { R = 1, light, seen, s
     // Which colours are common here: a patch of the blend, not the whole of it.
     const patch = hash(Math.floor(u0 * 2.63) * 12.99 + Math.floor(v0 * 3) * 78.23 + 3.1);
     const rgb = spec.colors[pick(spec.cum, clamp(0.55 * rng() + 0.45 * patch + (rng() - 0.5) * 0.5, 0, 0.9999))].rgb;
-    c.setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, THREE.SRGBColorSpace).multiplyScalar((0.85 + 0.5 * rng()) * (O ? O[a3] : 1));
+    c.setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, THREE.SRGBColorSpace).multiplyScalar((0.85 + 0.5 * rng()) * (O && !flat ? O[a3] : 1));
     let px = 0, py = 0, pz = 0, shade = 0;
     for (let s = 0; s <= K; s++) {
       const tau = (s - K / 2) * step, a = tau * ct, phi = tau * st + 0.07 * Math.sin(s * 1.7 + ph);
@@ -290,7 +291,7 @@ export function buildBundle(g, count, spec, ply, radial, { R = 1, light, seen, s
       const cp = Math.cos(phi), sp = Math.sin(phi);
       const rx = nx * cp + tx * sp, ry = ny * cp + ty * sp, rz = nz * cp + tz * sp;
       pt[0] = cx + ax * a * R + rx * r; pt[1] = cy + ay * a * R + ry * r; pt[2] = cz + az * a * R + rz * r;
-      const lit = 0.5 + 0.9 * sun * Math.max(0, rx * kx + ry * ky + rz * kz);
+      const lit = flat ? 1 : 0.5 + 0.9 * sun * Math.max(0, rx * kx + ry * ky + rz * kz);
       if (s > 0) {
         pos[w] = px; pos[w + 1] = py; pos[w + 2] = pz; pos[w + 3] = pt[0]; pos[w + 4] = pt[1]; pos[w + 5] = pt[2];
         const l = (lit + shade) / 2;
