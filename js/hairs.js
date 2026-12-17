@@ -1,0 +1,71 @@
+// Stray fibers drawn at their true width. Each segment is a thin strip that
+// faces the camera. A fiber narrower than a pixel is drawn one pixel wide and
+// faded by the same ratio, so fuzz is crisp up close and a faint halo from afar.
+import * as THREE from 'three';
+
+const VERT = /* glsl */ `
+uniform vec2 uRes;
+uniform float uWidth;
+attribute vec3 aOther;
+attribute vec2 aSide;
+attribute vec3 color;
+varying vec3 vCol;
+varying float vA;
+void main() {
+  vec4 c = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  vec4 o = projectionMatrix * modelViewMatrix * vec4(aOther, 1.0);
+  vec2 d = (o.xy / o.w - c.xy / c.w) * uRes;
+  float l = length(d);
+  d = l > 1e-5 ? d / l : vec2(1.0, 0.0);
+  float px = uWidth * projectionMatrix[1][1] * uRes.y * 0.5 / c.w;
+  float w = max(px, 1.0);
+  vA = min(px, 1.0);
+  c.xy += vec2(-d.y, d.x) * aSide.x * aSide.y * w / uRes * c.w;
+  gl_Position = c;
+  vCol = color;
+}`;
+
+const FRAG = /* glsl */ `
+uniform float uOpacity;
+varying vec3 vCol;
+varying float vA;
+void main() {
+  gl_FragColor = vec4(vCol, vA * uOpacity);
+  #include <colorspace_fragment>
+}`;
+
+export function hairMesh(opacity = 0.8) {
+  const material = new THREE.ShaderMaterial({
+    vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    uniforms: { uRes: { value: new THREE.Vector2(1, 1) }, uWidth: { value: 0.01 }, uOpacity: { value: opacity } },
+  });
+  const mesh = new THREE.Mesh(new THREE.BufferGeometry(), material);
+  mesh.frustumCulled = false;
+  mesh.onBeforeRender = (renderer) => renderer.getDrawingBufferSize(material.uniforms.uRes.value);
+  return mesh;
+}
+
+// pos, col: two points per segment (x, y, z each), as for line segments.
+export function hairGeometry(pos, col) {
+  const segs = pos.length / 6;
+  const p = new Float32Array(segs * 12), o = new Float32Array(segs * 12), c = new Float32Array(segs * 12);
+  const side = new Int8Array(segs * 8), idx = new Uint32Array(segs * 6);
+  for (let s = 0; s < segs; s++) {
+    for (let v = 0; v < 4; v++) {
+      const a = s * 6 + (v < 2 ? 0 : 3), b = s * 6 + (v < 2 ? 3 : 0), w = (s * 4 + v) * 3;
+      p[w] = pos[a]; p[w + 1] = pos[a + 1]; p[w + 2] = pos[a + 2];
+      o[w] = pos[b]; o[w + 1] = pos[b + 1]; o[w + 2] = pos[b + 2];
+      c[w] = col[a]; c[w + 1] = col[a + 1]; c[w + 2] = col[a + 2];
+      side[(s * 4 + v) * 2] = v % 2 ? 1 : -1;
+      side[(s * 4 + v) * 2 + 1] = v < 2 ? 1 : -1;
+    }
+    idx.set([s * 4, s * 4 + 1, s * 4 + 2, s * 4 + 1, s * 4 + 3, s * 4 + 2], s * 6);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+  g.setAttribute('aOther', new THREE.BufferAttribute(o, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  g.setAttribute('aSide', new THREE.BufferAttribute(side, 2));
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
+  return g;
+}

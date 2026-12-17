@@ -256,8 +256,8 @@ function init3d() {
   views.yarn.scene.add(yarnMesh, yarnGround('#ece7df'));
   views.yarn.setFrame(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0.25, 0.22, 1), 0.1, 4.6);
 
-  ball = new Ball(views.ball, colorTex, bumpTex);
-  swatch = new Swatch(views.swatch, colorTex, bumpTex);
+  ball = new Ball(views.ball, colorTex, bumpTex, { small });
+  swatch = new Swatch(views.swatch, colorTex, bumpTex, { small });
   sweater = new Sweater(views.sweater, colorTex, bumpTex, { tileSize: small ? 1024 : 2048 });
 
   for (const fig of document.querySelectorAll('.view')) {

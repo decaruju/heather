@@ -1,20 +1,24 @@
 // A hand-wound ball: bands of parallel wraps, each band laid over the last in a
 // new direction. Thinner yarn makes a ball with more, finer wraps.
 import * as THREE from 'three';
-import { LT, mulberry32, clamp, pick, smoothstep } from './config.js';
-import { studio, tableMaterial } from './lighting.js';
+import { LT, mulberry32, clamp, pick, smoothstep, fiberStats } from './config.js';
+import { studio, tableMaterial, plyRelief } from './lighting.js';
+import { hairMesh, hairGeometry } from './hairs.js';
 
-const BANDS = 20, PITCH = 2.1, SEG = 128;
+const BANDS = 24, PITCH = 2.12;
+const TAPC = [0, 1, 0.5, -0.5, -1, -0.5, 0.5], TAPS = [0, 0, 0.866, 0.866, 0, -0.866, -0.866];
 
 // Units: yarn radius = 1. Rb is the radius of the ball.
 // Wraps are laid one after the other over a height map of the ball, so each
 // strand rests on the ones wound before it instead of passing through them.
-function buildBall(Rb, radial) {
+function buildBall(Rb, radial, SEG) {
   const rng = mulberry32(31);
-  const perBand = Math.max(4, Math.round((0.42 * Rb) / PITCH));
+  const perBand = Math.max(4, Math.round((0.36 * Rb) / PITCH));
   const Rc = Rb - 8;
   // Height map on the six faces of a cube: cells of even size, no poles.
-  const N = Math.ceil((2 * Rb) / 1.9);
+  // A cell is about one yarn radius wide everywhere (the faces are warped to even them out).
+  const N = Math.ceil((1.5708 * Rb) / 1.0);
+  const warp = (t) => Math.atan(t) * 1.2732395;
   const surf = new Float32Array(6 * N * N).fill(Rc);
   const cell = (x, y, z) => {
     const ax = Math.abs(x), ay = Math.abs(y), az = Math.abs(z);
@@ -22,36 +26,67 @@ function buildBall(Rb, radial) {
     if (ax >= ay && ax >= az) { f = x > 0 ? 0 : 1; a = y; b = z; m = ax; }
     else if (ay >= az) { f = y > 0 ? 2 : 3; a = x; b = z; m = ay; }
     else { f = z > 0 ? 4 : 5; a = x; b = y; m = az; }
-    const i = Math.min(N - 1, Math.floor(((a / m + 1) / 2) * N)), j = Math.min(N - 1, Math.floor(((b / m + 1) / 2) * N));
+    const i = Math.min(N - 1, Math.floor(((warp(a / m) + 1) / 2) * N)), j = Math.min(N - 1, Math.floor(((warp(b / m) + 1) / 2) * N));
     return (f * N + j) * N + i;
   };
-  const sub = Math.ceil((6.283 * Rb) / (0.9 * SEG)), M = SEG * sub;
+  // The same map read smoothly, blending the four nearest cells of a face.
+  const height = (x, y, z) => {
+    const ax = Math.abs(x), ay = Math.abs(y), az = Math.abs(z);
+    let f, a, b, m;
+    if (ax >= ay && ax >= az) { f = x > 0 ? 0 : 1; a = y; b = z; m = ax; }
+    else if (ay >= az) { f = y > 0 ? 2 : 3; a = x; b = z; m = ay; }
+    else { f = z > 0 ? 4 : 5; a = x; b = y; m = az; }
+    const fi = clamp(((warp(a / m) + 1) / 2) * N - 0.5, 0, N - 1.001), fj = clamp(((warp(b / m) + 1) / 2) * N - 0.5, 0, N - 1.001);
+    const i = Math.floor(fi), j = Math.floor(fj), wi = fi - i, wj = fj - j, o = (f * N + j) * N + i;
+    return (surf[o] * (1 - wi) + surf[o + 1] * wi) * (1 - wj) + (surf[o + N] * (1 - wi) + surf[o + N + 1] * wi) * wj;
+  };
+  const sub = Math.ceil((6.283 * Rb) / (0.7 * SEG)), M = SEG * sub;
+  const half = Math.max(1, Math.round((1.6 * M) / (6.283 * Rb))), reach = 2 * half;
   const dirs = new Float32Array(M * 3), rad = new Float32Array(M), tmp = new Float32Array(M);
   const cells = new Int32Array(M);
 
   const ring = radial + 1, wraps = BANDS * perBand;
   const pos = new Float32Array(wraps * (SEG + 1) * ring * 3);
   const nor = new Float32Array(pos.length);
+  const axis = new Int8Array(pos.length);
   const uv = new Float32Array(wraps * (SEG + 1) * ring * 2);
   const idx = new Uint32Array(wraps * SEG * radial * 6);
   const n = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
   const P = new Float32Array((SEG + 1) * 3);
   let vp = 0, ip = 0, top = Rc;
 
-  // Band directions spread evenly over the sphere, taken in a shuffled order.
-  const order = [...Array(BANDS).keys()];
-  for (let i = BANDS - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+  // Each band goes where the ball is lowest, as a hand winding it would: of a
+  // few random directions, keep the one whose path lies deepest.
+  const cand = new THREE.Vector3();
   for (let g = 0; g < BANDS; g++) {
-    const yy = 1 - (2 * (order[g] + 0.5)) / BANDS, rr = Math.sqrt(1 - yy * yy), ga = order[g] * 2.39996 + 0.7;
-    n.set(rr * Math.cos(ga), yy, rr * Math.sin(ga));
+    let best = Infinity;
+    for (let c = 0; c < 48; c++) {
+      cand.set(rng() * 2 - 1, rng() * 2 - 1, rng() * 2 - 1);
+      if (cand.lengthSq() < 0.05) continue;
+      cand.normalize();
+      e1.set(1, 0, 0); if (Math.abs(cand.x) > 0.9) e1.set(0, 1, 0);
+      e1.cross(cand).normalize(); e2.crossVectors(cand, e1);
+      let sum = 0;
+      for (let k = 0; k < 96; k++) {
+        const th = (k / 96) * 6.2831853, ct = Math.cos(th), st = Math.sin(th);
+        // Across the width of the band, not just along its middle.
+        for (let w = -1; w <= 1; w++) {
+          const hh = (w * 0.3 * perBand * PITCH) / Rb, rho = Math.sqrt(1 - hh * hh);
+          const v = height(cand.x * hh + (e1.x * ct + e2.x * st) * rho, cand.y * hh + (e1.y * ct + e2.y * st) * rho, cand.z * hh + (e1.z * ct + e2.z * st) * rho) - Rc;
+          sum += v * v;
+        }
+      }
+      if (sum < best) { best = sum; n.copy(cand); }
+    }
     e1.set(1, 0, 0); if (Math.abs(n.x) > 0.9) e1.set(0, 1, 0);
     e1.cross(n).normalize(); e2.crossVectors(n, e1);
-    const shift = (rng() - 0.5) * 0.3 * Rb;
+    const shift = (rng() - 0.5) * 0.06 * Rb;
     // Wraps of one band lie side by side: they only see the bands below.
     const pendC = [], pendV = [];
+    // The wraps of a band wander together, so neighbours never cut into each other.
+    const ph = rng() * 6.283, wob = (0.1 + 0.2 * rng()) / Rb;
     for (let j = 0; j < perBand; j++) {
-      const h0 = (shift + (j - (perBand - 1) / 2) * PITCH + (rng() - 0.5) * 0.3) / Rb;
-      const ph = rng() * 6.283, wob = (0.1 + 0.2 * rng()) / Rb;
+      const h0 = (shift + (j - (perBand - 1) / 2) * PITCH + (rng() - 0.5) * 0.08) / Rb;
       for (let k = 0; k < M; k++) {
         const th = (k / M) * 6.28318530718;
         const h = clamp(h0 + wob * Math.sin(2 * th + ph), -0.95, 0.95), rho = Math.sqrt(1 - h * h);
@@ -60,23 +95,31 @@ function buildBall(Rb, radial) {
         dirs[k * 3] = x; dirs[k * 3 + 1] = y; dirs[k * 3 + 2] = z;
         const c0 = cell(x, y, z), ci = c0 % N, cj = Math.floor(c0 / N) % N, cf = c0 - cj * N - ci;
         cells[k] = c0;
-        // Rest on the highest strand under this spot or right beside it.
+        // Rest on the strand under this spot, or lean on one right beside it.
         let m = 0;
         for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
-          const v = surf[cf + clamp(cj + dj, 0, N - 1) * N + clamp(ci + di, 0, N - 1)];
+          const v = surf[cf + clamp(cj + dj, 0, N - 1) * N + clamp(ci + di, 0, N - 1)] + (di || dj ? 0.5 : 1);
           if (v > m) m = v;
         }
-        rad[k] = Math.min(m, Rc + 13) + 1;
+        rad[k] = Math.min(m, Rc + 18);
       }
-      // Keep the strand taut: smooth its radius, never below what it rests on.
-      for (let pass = 0; pass < 4; pass++) {
+      // Keep the strand taut: it bridges from one strand below to the next in a
+      // smooth curve. Widening the bumps and then blurring by the same reach
+      // never dips below what the strand rests on.
+      for (let k = 0; k < M; k++) {
+        let a = 0;
+        for (let d = -reach; d <= reach; d++) { const v = rad[(k + d + M) % M]; if (v > a) a = v; }
+        tmp[k] = a;
+      }
+      for (let pass = 0; pass < 2; pass++) {
+        const src = pass ? rad : tmp, dst = pass ? tmp : rad;
         for (let k = 0; k < M; k++) {
           let a = 0;
-          for (let d = -5; d <= 5; d++) a += rad[(k + d * sub + M * 8) % M];
-          tmp[k] = Math.max(rad[k], a / 11);
+          for (let d = -half; d <= half; d++) a += src[(k + d + M) % M];
+          dst[k] = a / (2 * half + 1);
         }
-        rad.set(tmp);
       }
+      rad.set(tmp);
       for (let k = 0; k < M; k++) {
         if (rad[k] > top) top = rad[k];
         pendC.push(cells[k]); pendV.push(rad[k] + 1);
@@ -102,6 +145,7 @@ function buildBall(Rb, radial) {
           const nx = ca * ox + sa * bx, ny = ca * oy + sa * by, nz = ca * oz + sa * bz;
           pos[vp * 3] = P[c] + nx; pos[vp * 3 + 1] = P[c + 1] + ny; pos[vp * 3 + 2] = P[c + 2] + nz;
           nor[vp * 3] = nx; nor[vp * 3 + 1] = ny; nor[vp * 3 + 2] = nz;
+          axis[vp * 3] = tx * 127; axis[vp * 3 + 1] = ty * 127; axis[vp * 3 + 2] = tz * 127;
           uv[vp * 2] = u0 + (k / SEG) * turns; uv[vp * 2 + 1] = q / radial;
           vp++;
         }
@@ -114,11 +158,19 @@ function buildBall(Rb, radial) {
         }
       }
     }
-    for (let q = 0; q < pendC.length; q++) if (surf[pendC[q]] < pendV[q]) surf[pendC[q]] = pendV[q];
+    // Record the top of each strand of the band: full height over its middle, less at its sides.
+    for (let q = 0; q < pendC.length; q++) {
+      const c0 = pendC[q], ci = c0 % N, cj = Math.floor(c0 / N) % N, cf = c0 - cj * N - ci;
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        const o = cf + clamp(cj + dj, 0, N - 1) * N + clamp(ci + di, 0, N - 1), v = pendV[q] - (di || dj ? 0.5 : 0);
+        if (surf[o] < v) surf[o] = v;
+      }
+    }
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  geo.setAttribute('aAxis', new THREE.BufferAttribute(axis, 3, true));
   geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
   // Occlusion: strands buried under later wraps, and faces turned towards the
@@ -127,53 +179,69 @@ function buildBall(Rb, radial) {
   for (let v = 0; v < pos.length; v += 3) {
     const cx = pos[v] - nor[v], cy = pos[v + 1] - nor[v + 1], cz = pos[v + 2] - nor[v + 2];
     const r = Math.hypot(cx, cy, cz), ox = cx / r, oy = cy / r, oz = cz / r;
-    const depth = surf[cell(ox, oy, oz)] - 1 - r;
+    // How far the strand lies under the surface, averaged over a few spots
+    // around it so the shading has no hard patches.
+    let ux = oy, uy = -ox, uz = 0;
+    if (Math.abs(oz) > 0.9) { ux = 0; uy = oz; uz = -oy; }
+    const ul = Math.hypot(ux, uy, uz); ux /= ul; uy /= ul; uz /= ul;
+    const wx = oy * uz - oz * uy, wy = oz * ux - ox * uz, wz = ox * uy - oy * ux;
+    let bury = 0;
+    for (let q = 0; q < 7; q++) {
+      const e = q ? 1.7 / r : 0, ca = e * TAPC[q], sa = e * TAPS[q];
+      const depth = height(ox + ux * ca + wx * sa, oy + uy * ca + wy * sa, oz + uz * ca + wz * sa) - 1 - r;
+      bury += clamp(depth / 3, 0, 1);
+    }
     const facing = nor[v] * ox + nor[v + 1] * oy + nor[v + 2] * oz;
-    occ[v] = occ[v + 1] = occ[v + 2] = (0.5 + 0.5 * smoothstep(-0.7, 0.7, facing)) * (1 - 0.5 * clamp(depth / 2.5, 0, 1));
+    occ[v] = occ[v + 1] = occ[v + 2] = (0.45 + 0.55 * smoothstep(-0.8, 0.8, facing)) * (1 - 0.55 * bury / 7);
   }
   geo.setAttribute('color', new THREE.BufferAttribute(occ, 3));
   // Height of the finished surface in a given direction, for placing stray fibers.
-  const surface = (x, y, z) => surf[cell(x, y, z)];
+  const surface = height;
   return { geo, core: Rc, top: top + 1, surface };
 }
 
 // Stray fibers curling over the surface of the ball.
 function buildHairs(ball, count, spec) {
-  const rng = mulberry32(41), SEG = 7;
-  const pos = new Float32Array(count * SEG * 6), col = new Float32Array(count * SEG * 6);
+  const rng = mulberry32(41), LONG = 18, SHORT = 5;
+  const pos = new Float32Array(count * LONG * 6), col = new Float32Array(count * LONG * 6);
   const p = new THREE.Vector3(), t = new THREE.Vector3(), o = new THREE.Vector3(), c = new THREE.Color();
   let w = 0;
   for (let h = 0; h < count; h++) {
     o.set(rng() * 2 - 1, rng() * 2 - 1, rng() * 2 - 1).normalize();
-    p.copy(o).multiplyScalar(ball.surface(o.x, o.y, o.z) + 0.1 + rng() * 0.7);
+    p.copy(o).multiplyScalar(ball.surface(o.x, o.y, o.z) + 0.05 + rng() * 0.5);
     t.set(rng() * 2 - 1, rng() * 2 - 1, rng() * 2 - 1).cross(o).normalize();
-    const step = 0.4 + 0.5 * rng(), curl = (rng() - 0.5) * 1.6, lift = (rng() - 0.6) * 0.2;
+    // Most are short fuzz lying close to the strands; a few are long wisps
+    // that wander in loose curves.
+    const long = rng() < 0.1, segs = long ? LONG : SHORT;
+    const step = long ? 0.3 + 0.25 * rng() : 0.14 + 0.2 * rng();
+    let bend = (rng() - 0.5) * (long ? 0.5 : 0.9), lift = (rng() - 0.45) * 0.12;
     const rgb = spec.colors[pick(spec.cum, rng())].rgb;
-    c.setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, THREE.SRGBColorSpace).multiplyScalar(1.25);
-    for (let s = 0; s < SEG; s++) {
+    c.setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, THREE.SRGBColorSpace).multiplyScalar(0.9 + 0.45 * rng());
+    for (let s = 0; s < segs; s++) {
       pos[w] = p.x; pos[w + 1] = p.y; pos[w + 2] = p.z;
       o.copy(p).normalize();
-      t.applyAxisAngle(o, curl + (rng() - 0.5) * 0.8);
-      p.addScaledVector(t, step).addScaledVector(o, lift);
-      const floor = ball.surface(p.x / p.length(), p.y / p.length(), p.z / p.length());
-      if (p.length() < floor) p.setLength(floor);
+      bend = clamp(bend + (rng() - 0.5) * 0.3, -0.7, 0.7);
+      lift = clamp(lift + (rng() - 0.5) * 0.08, -0.15, 0.2);
+      t.applyAxisAngle(o, bend);
+      p.addScaledVector(t, step).addScaledVector(o, lift * step * 3);
+      const len = p.length(), floor = ball.surface(p.x / len, p.y / len, p.z / len) + 0.03;
+      if (len < floor) p.setLength(floor);
       pos[w + 3] = p.x; pos[w + 4] = p.y; pos[w + 5] = p.z;
       for (let k = 0; k < 6; k += 3) { col[w + k] = c.r; col[w + k + 1] = c.g; col[w + k + 2] = c.b; }
       w += 6;
     }
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  return g;
+  return hairGeometry(pos.subarray(0, w), col.subarray(0, w));
+
 }
 
 export class Ball {
-  constructor(view, yarnTex, bumpTex) {
+  constructor(view, yarnTex, bumpTex, { small = false } = {}) {
     this.view = view;
+    this.small = small;
     const s = view.scene;
     studio(s, { target: new THREE.Vector3(), reach: 7, box: 2.3, soft: 1.5, normalBias: 0.014,
-      keyDir: [-0.5, 0.75, 0.45], fillDir: [0.8, 0.25, 0.55], rimDir: [0.1, 0.5, -0.85] });
+      keyDir: [-0.5, 0.75, 0.45], fillDir: [0.8, 0.25, 0.55], rimDir: [0.1, 0.5, -0.85], key: 1.7, sky: 1.25 });
 
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), tableMaterial(40));
     ground.rotation.x = -Math.PI / 2;
@@ -182,6 +250,7 @@ export class Ball {
     s.add(ground);
 
     this.material = new THREE.MeshPhysicalMaterial({ map: yarnTex, bumpMap: bumpTex, bumpScale: 0.4, roughness: 1, vertexColors: true, sheen: 0.4, sheenRoughness: 0.85 });
+    this.relief = plyRelief(this.material, 1);
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.material);
     // The strands shade each other through the baked occlusion; shadow-mapping
     // them as well buries the whole ball in its own shadow.
@@ -189,8 +258,7 @@ export class Ball {
     this.coreMat = new THREE.MeshStandardMaterial({ roughness: 1 });
     this.core = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), this.coreMat);
     this.mesh.add(this.core);
-    this.hairs = new THREE.LineSegments(new THREE.BufferGeometry(),
-      new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.45, depthWrite: false }));
+    this.hairs = hairMesh();
     this.mesh.add(this.hairs);
     s.add(this.mesh);
     this.Rb = 0;
@@ -202,16 +270,20 @@ export class Ball {
     const Rb = Math.round(clamp(70 / spec.weight.dia, 22, 60));
     if (Rb !== this.Rb) {
       this.Rb = Rb;
-      this.ball = buildBall(Rb, Rb > 40 ? 6 : 8);
+      this.fine = Rb <= 40 && !this.small;
+      this.seg = this.fine ? Math.min(480, Math.round((6.283 * Rb) / 0.45)) : 192;
+      this.ball = buildBall(Rb, this.fine ? 16 : 8, this.seg);
       this.mesh.geometry.dispose();
       this.mesh.geometry = this.ball.geo;
       this.core.scale.setScalar(this.ball.core);
       this.mesh.scale.setScalar(1 / this.ball.top);
     }
+    this.relief(spec, this.fine ? 16 : 8, (6.283 * this.Rb) / this.seg);
     const lin = new THREE.Color().setRGB(spec.avg[0] / 255, spec.avg[1] / 255, spec.avg[2] / 255, THREE.SRGBColorSpace);
-    this.coreMat.color.copy(lin).multiplyScalar(0.45);
+    this.coreMat.color.copy(lin).multiplyScalar(0.12);
+    this.hairs.material.uniforms.uWidth.value = (fiberStats(spec).wf * 1.3) / this.ball.top;
     this.hairs.geometry.dispose();
-    this.hairs.geometry = buildHairs(this.ball, Math.round(spec.fuzz * 4000), spec);
+    this.hairs.geometry = buildHairs(this.ball, Math.round(spec.fuzz * (this.small ? 12000 : 60000)), spec);
     this.material.sheen = 0.08 + 0.3 * spec.fuzz;
     this.material.sheenColor.copy(lin).multiplyScalar(1.15).addScalar(0.02);
     this.view.invalidate();

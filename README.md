@@ -41,5 +41,6 @@ The site is published at `https://<user>.github.io/<repository>/` after about a 
     js/ball.js        the wound ball
     js/swatch.js      the swatch
     js/lighting.js    studio lights and table shared by the 3D views
+    js/hairs.js       stray fibers drawn at true width
     js/sweater.js     the sweater and its baked fabric
     vendor/           three.js (MIT)

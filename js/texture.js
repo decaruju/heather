@@ -104,15 +104,13 @@ export function paintYarn(spec, colorCanvas, bumpCanvas) {
       }
       fiber(pts, fiberStyle(pts[SEG], pts[SEG + 1]), lw * pass.width, pass.alpha);
     }
-    // Shade the grooves between plies and write the ply profile into the bump map.
-    const LUT = 1024, shade = new Float32Array(LUT), prof = new Float32Array(LUT);
+    // Shade the grooves between plies. Their relief is in the geometry.
+    const LUT = 1024, shade = new Float32Array(LUT);
     for (let i = 0; i < LUT; i++) {
       const sn = Math.sin((Math.PI * (i + 0.5)) / LUT);
-      shade[i] = 0.68 + 0.32 * Math.pow(sn, 0.7);
-      prof[i] = Math.pow(sn, 0.55);
+      shade[i] = 0.74 + 0.26 * Math.pow(sn, 0.6);
     }
     const img = ctx.getImageData(0, 0, TW, TH), d = img.data;
-    const bimg = btx.getImageData(0, 0, TW, TH), bd = bimg.data;
     for (let y = 0; y < TH; y++) {
       const qy = (n * y) / TH;
       for (let x = 0; x < TW; x++) {
@@ -120,12 +118,9 @@ export function paintYarn(spec, colorCanvas, bumpCanvas) {
         const li = ((q - Math.floor(q)) * LUT) | 0;
         const i = (y * TW + x) * 4, g = shade[li];
         d[i] *= g; d[i + 1] *= g; d[i + 2] *= g;
-        const hv = prof[li] * (0.7 * 255 + 0.3 * bd[i]);
-        bd[i] = bd[i + 1] = bd[i + 2] = hv;
       }
     }
     ctx.putImageData(img, 0, 0);
-    btx.putImageData(bimg, 0, 0);
   } else {
     // Singles: fibers wind around the yarn in one direction.
     const mf = Math.max(1, Math.round(LT / Ps));

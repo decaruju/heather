@@ -2,6 +2,7 @@
 // through its loops. Units are stitch widths.
 import * as THREE from 'three';
 import { mulberry32, smooth, lerp, pick } from './config.js';
+import { hairGeometry } from './hairs.js';
 
 const LOOP_A = 1.5; // how far the loop bulges sideways
 const LIFT = 1.0;   // how much the base of a loop lies over the head of the loop below
@@ -32,6 +33,7 @@ export function buildKnit({
   const nor = new Float32Array(rows * P * ring * 3);
   const uv = new Float32Array(rows * P * ring * 2);
   const occ = new Float32Array(rows * P * ring * 3);
+  const axis = new Int8Array(rows * P * ring * 3);
   const idx = new Uint32Array(rows * (P - 1) * radial * 6);
   const paths = [];
   const zLo = -(d + r) * 0.8, zHi = (d * 1.3 + r) * 0.75;
@@ -82,6 +84,7 @@ export function buildKnit({
         const nx = cosA[k] * n1x + sinA[k] * n2x, ny = cosA[k] * n1y + sinA[k] * n2y, nz = cosA[k] * n1z + sinA[k] * n2z;
         pos[v * 3] = path[c] + nx * r; pos[v * 3 + 1] = path[c + 1] + ny * r; pos[v * 3 + 2] = path[c + 2] + nz * r;
         nor[v * 3] = nx; nor[v * 3 + 1] = ny; nor[v * 3 + 2] = nz;
+        axis[v * 3] = tx * 127; axis[v * 3 + 1] = ty * 127; axis[v * 3 + 2] = tz * 127;
         uv[v * 2] = u; uv[v * 2 + 1] = k / radial;
         // Strands deep in the fabric, and faces turned into it, receive less light.
         const ao = (0.6 + 0.4 * smooth((pos[v * 3 + 2] - zLo) / (zHi - zLo))) * (0.85 + 0.15 * Math.max(0, nz));
@@ -100,10 +103,11 @@ export function buildKnit({
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geometry.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  geometry.setAttribute('aAxis', new THREE.BufferAttribute(axis, 3, true));
   geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   geometry.setAttribute('color', new THREE.BufferAttribute(occ, 3));
   geometry.setIndex(new THREE.BufferAttribute(idx, 1));
-  return { geometry, paths, r, zMin: -(d + r), zMax: d * 1.3 + r };
+  return { geometry, paths, r, stitchLen, zMin: -(d + r), zMax: d * 1.3 + r };
 }
 
 // Short loose fibers standing off the fabric surface.
@@ -130,8 +134,5 @@ export function buildHairs(knit, count, spec, seed = 5) {
       o += 6; x = nx; y = ny; z = nz;
     }
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  return g;
+  return hairGeometry(pos, col);
 }
