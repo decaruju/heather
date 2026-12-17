@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { LT, ROW_RATIO, YARN_R, smooth, lerp, clamp } from './config.js';
 import { buildKnit } from './knit.js';
+import { studio, tableMaterial } from './lighting.js';
 
 const TILE_COLS = 12, TILE_ROWS = 16;
 const RIB_BODY = 6, RIB_CUFF = 6, RIB_NECK = 2.6;
@@ -129,17 +130,8 @@ export class Sweater {
   constructor(view, yarnTex, bumpTex, { tileSize = 2048 } = {}) {
     this.view = view;
     const s = view.scene;
-    s.add(new THREE.HemisphereLight(0xffffff, 0xbfb6a8, 1.25));
-    const key = new THREE.DirectionalLight(0xfff6ea, 2.8);
-    key.position.set(-130, 110, 120);
-    key.target.position.set(0, 31, 0);
-    key.castShadow = true;
-    key.shadow.mapSize.set(2048, 2048);
-    Object.assign(key.shadow.camera, { left: -85, right: 85, top: 60, bottom: -60, near: 50, far: 400 });
-    key.shadow.bias = -0.0005;
-    key.shadow.normalBias = 0.12;
-    key.shadow.radius = 4;
-    s.add(key, key.target);
+    studio(s, { target: new THREE.Vector3(0, 31, 0), reach: 230, box: 85, normalBias: 0.12, bias: -0.0005,
+      keyDir: [-0.6, 0.5, 0.62], fillDir: [0.7, -0.2, 0.7], rimDir: [0.2, 0.9, 0.35] });
 
     // Fabric tiles: stockinette and 2x2 rib.
     const rh = 1 / ROW_RATIO, r = YARN_R;
@@ -181,7 +173,7 @@ export class Sweater {
       s.add(m);
       return m;
     };
-    const table = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), new THREE.MeshStandardMaterial({ color: 0xf1ede7, roughness: 1 }));
+    const table = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), tableMaterial(60));
     table.receiveShadow = true;
     s.add(table);
 
@@ -232,7 +224,7 @@ export class Sweater {
       for (const tex of [t.color.texture, t.normal.texture]) {
         tex.repeat.set(1 / (TILE_COLS * w), 1 / ((TILE_ROWS * w) / ROW_RATIO));
       }
-      t.material.sheen = 0.15 + 0.7 * spec.fuzz;
+      t.material.sheen = 0.08 + 0.3 * spec.fuzz;
       t.material.sheenColor.copy(lin).multiplyScalar(1.15).addScalar(0.02);
     }
     renderer.setRenderTarget(null);

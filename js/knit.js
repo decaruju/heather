@@ -30,8 +30,10 @@ export function buildKnit({
   const pos = new Float32Array(rows * P * ring * 3);
   const nor = new Float32Array(rows * P * ring * 3);
   const uv = new Float32Array(rows * P * ring * 2);
+  const occ = new Float32Array(rows * P * ring * 3);
   const idx = new Uint32Array(rows * (P - 1) * radial * 6);
   const paths = [];
+  const zLo = -(d + r) * 0.8, zHi = (d + r) * 0.75;
   let ip = 0;
 
   const sgn = (i, j) => (purl && purl(i, j) ? -1 : 1);
@@ -76,6 +78,9 @@ export function buildKnit({
         pos[v * 3] = path[c] + nx * r; pos[v * 3 + 1] = path[c + 1] + ny * r; pos[v * 3 + 2] = path[c + 2] + nz * r;
         nor[v * 3] = nx; nor[v * 3 + 1] = ny; nor[v * 3 + 2] = nz;
         uv[v * 2] = u; uv[v * 2 + 1] = k / radial;
+        // Strands deep in the fabric, and faces turned into it, receive less light.
+        const ao = (0.6 + 0.4 * smooth((pos[v * 3 + 2] - zLo) / (zHi - zLo))) * (0.85 + 0.15 * Math.max(0, nz));
+        occ[v * 3] = occ[v * 3 + 1] = occ[v * 3 + 2] = ao;
       }
       if (p < P - 1) {
         for (let k = 0; k < radial; k++) {
@@ -91,6 +96,7 @@ export function buildKnit({
   geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geometry.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  geometry.setAttribute('color', new THREE.BufferAttribute(occ, 3));
   geometry.setIndex(new THREE.BufferAttribute(idx, 1));
   return { geometry, paths, r, zMin: -(d + r), zMax: d + r };
 }

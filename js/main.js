@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { WEIGHTS, PLIES, ROW_RATIO, makeSpec, clamp } from './config.js';
 import { paintYarn, TW, TH } from './texture.js';
-import { buildYarn, yarnMaterial } from './yarn.js';
+import { buildYarn, yarnMaterial, yarnGround } from './yarn.js';
 import { View } from './view.js';
 import { Swatch } from './swatch.js';
 import { Sweater } from './sweater.js';
@@ -253,7 +253,7 @@ function init3d() {
 
   yarnMesh = new THREE.Mesh(new THREE.BufferGeometry(), yarnMaterial());
   yarnMesh.frustumCulled = false;
-  views.yarn.scene.add(yarnMesh);
+  views.yarn.scene.add(yarnMesh, yarnGround('#ece7df'));
   views.yarn.setFrame(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0.25, 0.22, 1), 0.1, 4.6);
 
   ball = new Ball(views.ball, colorTex, bumpTex);
@@ -274,19 +274,24 @@ function init3d() {
   }
 }
 
+// The strand is rebuilt first and shown at once; the knitted views follow.
+let run = 0;
 function apply() {
-  const spec = makeSpec(state);
-  paintYarn(spec, colorCanvas, bumpCanvas);
-  colorTex.needsUpdate = bumpTex.needsUpdate = true;
-
+  const spec = makeSpec(state), mine = ++run;
   const built = buildYarn(spec, { maxFibers: small ? 2500 : 7000 });
   yarnMesh.geometry.dispose();
   yarnMesh.geometry = built.geometry;
+  for (const [k, v] of Object.entries(built.uniforms)) yarnMesh.material.uniforms[k].value = v;
   views.yarn.invalidate();
 
-  ball.update(spec);
-  swatch.update(spec);
-  sweater.update(spec);
+  setTimeout(() => {
+    if (mine !== run) return;
+    paintYarn(spec, colorCanvas, bumpCanvas);
+    colorTex.needsUpdate = bumpTex.needsUpdate = true;
+    ball.update(spec);
+    swatch.update(spec);
+    sweater.update(spec);
+  }, 30);
 
   const meta = (name, text) => { document.querySelector(`.view[data-view=${name}] .meta`).textContent = text; };
   const w = spec.weight;

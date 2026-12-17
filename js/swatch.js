@@ -2,32 +2,21 @@
 import * as THREE from 'three';
 import { LT, ROW_RATIO, YARN_R } from './config.js';
 import { buildKnit, buildHairs } from './knit.js';
+import { studio, tableMaterial } from './lighting.js';
 
 export class Swatch {
   constructor(view, yarnTex, bumpTex) {
     this.view = view;
     const s = view.scene;
-    s.add(new THREE.HemisphereLight(0xffffff, 0xcfc6b8, 1.5));
-    const key = new THREE.DirectionalLight(0xfff6ea, 2.5);
-    key.position.set(-7, 9, 13);
-    key.castShadow = true;
-    key.shadow.mapSize.set(2048, 2048);
-    Object.assign(key.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, near: 1, far: 40 });
-    key.shadow.bias = -0.0004;
-    key.shadow.normalBias = 0.012;
-    key.shadow.radius = 4;
-    key.shadow.intensity = 0.7;
-    s.add(key);
+    studio(s, { target: new THREE.Vector3(), reach: 22, box: 8, normalBias: 0.012,
+      keyDir: [-0.55, 0.6, 0.58], fillDir: [0.7, -0.2, 0.7], rimDir: [0.2, 0.9, 0.35] });
 
-    this.table = new THREE.Mesh(
-      new THREE.PlaneGeometry(200, 200),
-      new THREE.MeshStandardMaterial({ color: 0xf1ede7, roughness: 1 }),
-    );
+    this.table = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), tableMaterial(40));
     this.table.receiveShadow = true;
     s.add(this.table);
 
     this.material = new THREE.MeshPhysicalMaterial({
-      map: yarnTex, bumpMap: bumpTex, bumpScale: 0.6, roughness: 0.95, metalness: 0,
+      map: yarnTex, bumpMap: bumpTex, bumpScale: 0.4, roughness: 1, metalness: 0, vertexColors: true,
       sheen: 0.4, sheenRoughness: 0.85,
     });
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.material);
@@ -61,7 +50,7 @@ export class Swatch {
       this.cols = cols; this.rows = rows;
     }
     const lin = spec.avg.map((c) => c / 255);
-    this.material.sheen = 0.15 + 0.7 * spec.fuzz;
+    this.material.sheen = 0.08 + 0.3 * spec.fuzz;
     this.material.sheenColor.setRGB(...lin.map((c) => Math.min(1, c * 1.15 + 0.06)), THREE.SRGBColorSpace);
     this.hairs.geometry.dispose();
     this.hairs.geometry = buildHairs(this.knit, Math.round(spec.fuzz * cols * rows * 9), spec);

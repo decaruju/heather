@@ -1,7 +1,8 @@
 // A hand-wound ball: bands of parallel wraps, each band laid over the last in a
 // new direction. Thinner yarn makes a ball with more, finer wraps.
 import * as THREE from 'three';
-import { LT, mulberry32, clamp, pick } from './config.js';
+import { LT, mulberry32, clamp, pick, smoothstep } from './config.js';
+import { studio, tableMaterial } from './lighting.js';
 
 const BANDS = 20, PITCH = 2.1, SEG = 128;
 
@@ -11,7 +12,7 @@ const BANDS = 20, PITCH = 2.1, SEG = 128;
 function buildBall(Rb, radial) {
   const rng = mulberry32(31);
   const perBand = Math.max(4, Math.round((0.42 * Rb) / PITCH));
-  const Rc = Rb - 6;
+  const Rc = Rb - 8;
   // Height map on the six faces of a cube: cells of even size, no poles.
   const N = Math.ceil((2 * Rb) / 1.9);
   const surf = new Float32Array(6 * N * N).fill(Rc);
@@ -46,6 +47,8 @@ function buildBall(Rb, radial) {
     e1.set(1, 0, 0); if (Math.abs(n.x) > 0.9) e1.set(0, 1, 0);
     e1.cross(n).normalize(); e2.crossVectors(n, e1);
     const shift = (rng() - 0.5) * 0.3 * Rb;
+    // Wraps of one band lie side by side: they only see the bands below.
+    const pendC = [], pendV = [];
     for (let j = 0; j < perBand; j++) {
       const h0 = (shift + (j - (perBand - 1) / 2) * PITCH + (rng() - 0.5) * 0.3) / Rb;
       const ph = rng() * 6.283, wob = (0.1 + 0.2 * rng()) / Rb;
@@ -55,8 +58,15 @@ function buildBall(Rb, radial) {
         const c = rho * Math.cos(th), s = rho * Math.sin(th);
         const x = n.x * h + e1.x * c + e2.x * s, y = n.y * h + e1.y * c + e2.y * s, z = n.z * h + e1.z * c + e2.z * s;
         dirs[k * 3] = x; dirs[k * 3 + 1] = y; dirs[k * 3 + 2] = z;
-        cells[k] = cell(x, y, z);
-        rad[k] = Math.min(surf[cells[k]], Rc + 7) + 1;
+        const c0 = cell(x, y, z), ci = c0 % N, cj = Math.floor(c0 / N) % N, cf = c0 - cj * N - ci;
+        cells[k] = c0;
+        // Rest on the highest strand under this spot or right beside it.
+        let m = 0;
+        for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+          const v = surf[cf + clamp(cj + dj, 0, N - 1) * N + clamp(ci + di, 0, N - 1)];
+          if (v > m) m = v;
+        }
+        rad[k] = Math.min(m, Rc + 13) + 1;
       }
       // Keep the strand taut: smooth its radius, never below what it rests on.
       for (let pass = 0; pass < 4; pass++) {
@@ -68,9 +78,8 @@ function buildBall(Rb, radial) {
         rad.set(tmp);
       }
       for (let k = 0; k < M; k++) {
-        const v = rad[k] + 0.75;
         if (rad[k] > top) top = rad[k];
-        if (surf[cells[k]] < v) surf[cells[k]] = v;
+        pendC.push(cells[k]); pendV.push(rad[k] + 1);
       }
       for (let k = 0; k <= SEG; k++) {
         const f = (k % SEG) * sub;
@@ -105,12 +114,24 @@ function buildBall(Rb, radial) {
         }
       }
     }
+    for (let q = 0; q < pendC.length; q++) if (surf[pendC[q]] < pendV[q]) surf[pendC[q]] = pendV[q];
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
+  // Occlusion: strands buried under later wraps, and faces turned towards the
+  // middle of the ball, receive less light.
+  const occ = new Float32Array(pos.length);
+  for (let v = 0; v < pos.length; v += 3) {
+    const cx = pos[v] - nor[v], cy = pos[v + 1] - nor[v + 1], cz = pos[v + 2] - nor[v + 2];
+    const r = Math.hypot(cx, cy, cz), ox = cx / r, oy = cy / r, oz = cz / r;
+    const depth = surf[cell(ox, oy, oz)] - 1 - r;
+    const facing = nor[v] * ox + nor[v + 1] * oy + nor[v + 2] * oz;
+    occ[v] = occ[v + 1] = occ[v + 2] = (0.5 + 0.5 * smoothstep(-0.7, 0.7, facing)) * (1 - 0.5 * clamp(depth / 2.5, 0, 1));
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(occ, 3));
   // Height of the finished surface in a given direction, for placing stray fibers.
   const surface = (x, y, z) => surf[cell(x, y, z)];
   return { geo, core: Rc, top: top + 1, surface };
@@ -151,27 +172,20 @@ export class Ball {
   constructor(view, yarnTex, bumpTex) {
     this.view = view;
     const s = view.scene;
-    s.add(new THREE.HemisphereLight(0xffffff, 0xcfc6b8, 1.7));
-    const key = new THREE.DirectionalLight(0xfff6ea, 2.7);
-    key.position.set(-3, 5, 4);
-    key.castShadow = true;
-    key.shadow.mapSize.set(2048, 2048);
-    Object.assign(key.shadow.camera, { left: -2.2, right: 2.2, top: 2.2, bottom: -2.2, near: 1, far: 16 });
-    key.shadow.bias = -0.0004;
-    key.shadow.normalBias = 0.004;
-    key.shadow.intensity = 0.55;
-    key.shadow.radius = 6;
-    s.add(key);
+    studio(s, { target: new THREE.Vector3(), reach: 7, box: 2.3, soft: 1.5, normalBias: 0.014,
+      keyDir: [-0.5, 0.75, 0.45], fillDir: [0.8, 0.25, 0.55], rimDir: [0.1, 0.5, -0.85] });
 
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ color: 0xf1ede7, roughness: 1 }));
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), tableMaterial(40));
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -1;
     ground.receiveShadow = true;
     s.add(ground);
 
-    this.material = new THREE.MeshPhysicalMaterial({ map: yarnTex, bumpMap: bumpTex, bumpScale: 0.4, roughness: 1, sheen: 0.4, sheenRoughness: 0.85 });
+    this.material = new THREE.MeshPhysicalMaterial({ map: yarnTex, bumpMap: bumpTex, bumpScale: 0.4, roughness: 1, vertexColors: true, sheen: 0.4, sheenRoughness: 0.85 });
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.material);
-    this.mesh.castShadow = this.mesh.receiveShadow = true;
+    // The strands shade each other through the baked occlusion; shadow-mapping
+    // them as well buries the whole ball in its own shadow.
+    this.mesh.castShadow = true;
     this.coreMat = new THREE.MeshStandardMaterial({ roughness: 1 });
     this.core = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), this.coreMat);
     this.mesh.add(this.core);
@@ -198,7 +212,7 @@ export class Ball {
     this.coreMat.color.copy(lin).multiplyScalar(0.45);
     this.hairs.geometry.dispose();
     this.hairs.geometry = buildHairs(this.ball, Math.round(spec.fuzz * 4000), spec);
-    this.material.sheen = 0.15 + 0.7 * spec.fuzz;
+    this.material.sheen = 0.08 + 0.3 * spec.fuzz;
     this.material.sheenColor.copy(lin).multiplyScalar(1.15).addScalar(0.02);
     this.view.invalidate();
   }
