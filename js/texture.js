@@ -53,11 +53,11 @@ export function paintYarn(spec, colorCanvas, bumpCanvas) {
 
   // Fibers of one colour cling together in tufts: each patch of the surface leans
   // towards one colour of the recipe. This keeps the heather flecked from a distance.
-  const CU = 36, CV = 6, lean = new Uint8Array(CU * CV);
+  const CU = 30, CV = 5, lean = new Uint8Array(CU * CV);
   for (let i = 0; i < lean.length; i++) lean[i] = pick(cum, rng());
-  const fiberStyle = (x = -1, y = 0) => {
+  const fiberStyle = (x = -1, y = 0, leanP = 0.58) => {
     let ci = pick(cum, rng());
-    if (x >= 0 && rng() < 0.58) {
+    if (x >= 0 && rng() < leanP) {
       const cu = Math.floor((x / TW) * CU) % CU, cv = (((Math.floor((y / TH) * CV) % CV) + CV) % CV);
       ci = lean[cv * CU + cu];
     }
@@ -83,7 +83,7 @@ export function paintYarn(spec, colorCanvas, bumpCanvas) {
   const { ply: Pp, single: Ps } = pitches(tau);
   let m = 0;
   // A wide pass of fiber bundles first, single fibers over it.
-  const passes = [{ every: 14, width: 7, alpha: 0.9 }, { every: 1, width: 1, alpha: 0.5 }];
+  const passes = [{ every: 14, width: 7, alpha: 0.9, lean: 0.92 }, { every: 1, width: 1, alpha: 0.45, lean: 0.5 }];
   if (n > 1) {
     // Plies show as diagonal bands. A fiber crosses its band from one groove to the other.
     m = Math.max(1, Math.round((n * LT) / Pp));
@@ -102,7 +102,7 @@ export function paintYarn(spec, colorCanvas, bumpCanvas) {
         pts[k * 2] = x * pxU;
         pts[k * 2 + 1] = (q / n) * TH;
       }
-      fiber(pts, fiberStyle(pts[SEG], pts[SEG + 1]), lw * pass.width, pass.alpha);
+      fiber(pts, fiberStyle(pts[SEG], pts[SEG + 1], pass.lean), lw * pass.width, pass.alpha);
     }
     // Shade the grooves between plies. Their relief is in the geometry.
     const LUT = 1024, shade = new Float32Array(LUT);
@@ -133,7 +133,7 @@ export function paintYarn(spec, colorCanvas, bumpCanvas) {
         pts[k * 2] = x * pxU;
         pts[k * 2 + 1] = (v0 + (mf * x) / LT) * TH + (k === 1 || k === 2 ? (rng() - 0.5) * 6 : 0);
       }
-      fiber(pts, fiberStyle(pts[2], pts[3]), lw * pass.width, pass.alpha);
+      fiber(pts, fiberStyle(pts[2], pts[3], pass.lean), lw * pass.width, pass.alpha);
     }
   }
   ctx.lineWidth = btx.lineWidth = lw;

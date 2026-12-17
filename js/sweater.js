@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { LT, ROW_RATIO, YARN_R, smooth, lerp, clamp, fiberStats } from './config.js';
 import { buildKnit, buildHairs } from './knit.js';
 import { hairMesh } from './hairs.js';
-import { studio, tableMaterial, plyRelief } from './lighting.js';
+import { studio, tableMaterial, plyRelief, PLY_GLSL } from './lighting.js';
 
 const TILE_COLS = 12, TILE_ROWS = 16;
 const RIB_BODY = 6, RIB_CUFF = 6, RIB_NECK = 2.6;
@@ -12,9 +12,10 @@ const PPS = 40, RADIAL = 14;   // fineness of the stitches baked into the fabric
 
 const BAKE_VERT = /* glsl */ `
 uniform vec4 uPly;
+${PLY_GLSL}
 varying vec2 vUv; varying float vZ; varying vec3 vN;
 void main() { vUv = uv; vN = normal;
-  vec3 p = position + normal * uPly.z * (max(sin(3.14159265 * fract(uPly.x * uv.y + uPly.y * uv.x)), 0.0) - 0.7);
+  vec3 p = position + normal * uPly.z * (plyRidge(uv, uPly) - 0.7);
   vZ = p.z;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }`;
 const BAKE_FRAG = /* glsl */ `

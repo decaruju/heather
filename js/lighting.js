@@ -30,6 +30,17 @@ export function studio(scene, { target, reach, keyDir, fillDir, rimDir, box, bia
 // `radius` is the radius of the tube in the units of its geometry. The relief
 // fades out where the mesh is too coarse to carry it: `around` is the number of
 // vertices around the tube, `along` the distance between rings in yarn radii.
+// Height of the ply relief at a point of the yarn surface, 0 in a groove and
+// about 1 on the crest of a ply. No two plies are quite as plump as each other.
+export const PLY_GLSL = /* glsl */ `
+float plyPlump(vec2 uv, vec4 ply) {
+  float idx = mod(floor(ply.x * uv.y + ply.y * uv.x), ply.x);
+  return 0.8 + 0.4 * fract(sin(idx * 37.7 + 1.3) * 43758.5453);
+}
+float plyRidge(vec2 uv, vec4 ply) {
+  return max(sin(3.14159265 * fract(ply.x * uv.y + ply.y * uv.x)), 0.0) * plyPlump(uv, ply);
+}`;
+
 export function plyRelief(material, radius) {
   const uPly = { value: new THREE.Vector4(1, 0, 0, 0) };
   if (material) material.onBeforeCompile = (shader) => {
@@ -38,6 +49,7 @@ export function plyRelief(material, radius) {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
         uniform vec4 uPly; uniform float uThick;
+        ${PLY_GLSL}
         attribute vec3 aAxis;
         varying vec3 vPlyAxis;
         varying vec2 vPlyUv;`)
@@ -45,19 +57,20 @@ export function plyRelief(material, radius) {
         vPlyUv = uv;
         vPlyAxis = normalMatrix * aAxis;
         // Hand-spun yarn is never even: it swells and thins along its length.
-        transformed += normal * (uPly.z * (max(sin(3.14159265 * fract(uPly.x * uv.y + uPly.y * uv.x)), 0.0) - 0.7)
-          + uThick * (0.07 * sin(uv.x * 2.3 + uv.y * 0.0) + 0.05 * sin(uv.x * 5.9 + 1.7)));`);
+        transformed += normal * (uPly.z * (plyRidge(uv, uPly) - 0.7)
+          + uThick * (0.09 * sin(uv.x * 2.3) + 0.06 * sin(uv.x * 5.9 + 1.7) + 0.03 * sin(uv.x * 13.0 + 0.6)));`);
     // Lean the normal with the slope of the relief, so each ply shades as a round lobe.
     shader.fragmentShader = shader.fragmentShader
       .replace('void main() {', `
         uniform vec4 uPly;
+        ${PLY_GLSL}
         varying vec3 vPlyAxis;
         varying vec2 vPlyUv;
         void main() {`)
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
         {
           float plyPhase = fract(uPly.x * vPlyUv.y + uPly.y * vPlyUv.x);
-          float slope = uPly.w * 1.9 * cos(3.14159265 * plyPhase);
+          float slope = uPly.w * 1.9 * cos(3.14159265 * plyPhase) * plyPlump(vPlyUv, uPly);
           vec3 plyAxis = normalize(vPlyAxis);
           normal = normalize(normal
             - cross(plyAxis, normal) * slope * uPly.x / 6.2831853
@@ -68,7 +81,9 @@ export function plyRelief(material, radius) {
       // deep in each groove between plies.
       .replace('#include <map_fragment>', `#include <map_fragment>
         {
-          vec2 fc = vPlyUv * vec2(9.0, 230.0);
+          vec2 fc = vPlyUv * vec2(17.0, 230.0);
+          // Wool has crimp: the fibers waver along their length.
+          fc.y += 0.9 * sin(vPlyUv.x * 150.0 + vPlyUv.y * 37.0) + 0.6 * sin(vPlyUv.x * 61.0 - vPlyUv.y * 90.0) + 0.5 * sin(vPlyUv.x * 23.0 + vPlyUv.y * 17.0);
           float row = floor(fc.y);
           float x = fc.x + fract(sin(row * 127.1) * 43758.5453) * 31.0;
           float a = fract(sin((floor(x) + row * 57.0) * 12.9898) * 43758.5453);
@@ -78,7 +93,7 @@ export function plyRelief(material, radius) {
           float seen = clamp(1.0 - fwidth(fc.y) * 0.8, 0.0, 1.0);
           float round = sin(3.14159265 * fract(fc.y));
           diffuseColor.rgb *= 1.0 + seen * ((streak - 0.5) * 0.36 + (round - 0.64) * 0.22);
-          float ridge = max(sin(3.14159265 * fract(uPly.x * vPlyUv.y + uPly.y * vPlyUv.x)), 0.0);
+          float ridge = plyRidge(vPlyUv, uPly);
           diffuseColor.rgb *= 1.0 - 0.45 * uPly.w / 0.36 * (1.0 - smoothstep(0.0, 0.3, ridge));
         }`);
   };
@@ -111,11 +126,12 @@ export function fuzzShells(mesh, props, uPly, radius, layers = 4) {
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>
           uniform vec4 uPly; uniform float uFuzz, uLayer, uThick;
+          ${PLY_GLSL}
           varying vec2 vPlyUv;`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>
           vPlyUv = uv;
-          transformed += normal * (uFuzz * uLayer + uThick * (0.07 * sin(uv.x * 2.3 + uv.y * 0.0) + 0.05 * sin(uv.x * 5.9 + 1.7))
-            + uPly.z * (max(sin(3.14159265 * fract(uPly.x * uv.y + uPly.y * uv.x)), 0.0) - 0.7));`);
+          transformed += normal * (uFuzz * uLayer + uThick * (0.09 * sin(uv.x * 2.3) + 0.06 * sin(uv.x * 5.9 + 1.7) + 0.03 * sin(uv.x * 13.0 + 0.6))
+            + uPly.z * (plyRidge(uv, uPly) - 0.7));`);
       shader.fragmentShader = shader.fragmentShader
         .replace('void main() {', `
           uniform float uLayer;
