@@ -83,7 +83,7 @@ export function makeSpec(state) {
   }
   cum[cum.length - 1] = 1;
   return {
-    n: state.ply, tau: state.twist / 100, fuzz: state.fuzz / 100, weight,
+    n: state.ply, tau: state.twist / 100, fuzz: state.fuzz / 100, patch: (state.blend ?? 50) / 100, weight,
     colors, cum, avg: lin.map(l2s),
   };
 }

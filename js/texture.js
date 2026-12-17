@@ -10,6 +10,7 @@ export function paintYarn(spec, colorCanvas, bumpCanvas) {
   const ctx = colorCanvas.getContext('2d', { willReadFrequently: true });
   const btx = bumpCanvas.getContext('2d', { willReadFrequently: true });
   const { n, tau, fuzz, colors, cum, avg } = spec;
+  const patchy = 0.2 + 1.6 * spec.patch;   // 1 at the middle of the Blend control
   const pxU = TW / LT;              // pixels per yarn radius, along
   const pxV = TH / (2 * Math.PI);   // pixels per yarn radius, around
 
@@ -102,7 +103,7 @@ export function paintYarn(spec, colorCanvas, bumpCanvas) {
         pts[k * 2] = x * pxU;
         pts[k * 2 + 1] = (q / n) * TH;
       }
-      fiber(pts, fiberStyle(pts[SEG], pts[SEG + 1], pass.lean), lw * pass.width, pass.alpha);
+      fiber(pts, fiberStyle(pts[SEG], pts[SEG + 1], Math.min(0.97, pass.lean * patchy)), lw * pass.width, pass.alpha);
     }
     // Shade the grooves between plies. Their relief is in the geometry.
     const LUT = 1024, shade = new Float32Array(LUT);
@@ -133,7 +134,7 @@ export function paintYarn(spec, colorCanvas, bumpCanvas) {
         pts[k * 2] = x * pxU;
         pts[k * 2 + 1] = (v0 + (mf * x) / LT) * TH + (k === 1 || k === 2 ? (rng() - 0.5) * 6 : 0);
       }
-      fiber(pts, fiberStyle(pts[2], pts[3], pass.lean), lw * pass.width, pass.alpha);
+      fiber(pts, fiberStyle(pts[2], pts[3], Math.min(0.97, pass.lean * patchy)), lw * pass.width, pass.alpha);
     }
   }
   ctx.lineWidth = btx.lineWidth = lw;

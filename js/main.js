@@ -17,7 +17,7 @@ const PRESETS = [
   { name: 'Forest', f: '23402e-48_3d6145-25_7c8f4e-12_16241b-9_c9b458-6', p: 3, w: 'worsted', t: 50, z: 40 },
   { name: 'Rose', f: 'b5687a-45_d59aa6-25_8d4a63-15_e9d6d2-10_6f6a8a-5', p: 2, w: 'fingering', t: 55, z: 30 },
   { name: 'Ember', f: 'a33a22-45_c9632b-25_6e2418-15_e0a13c-10_3c3a52-5', p: 3, w: 'aran', t: 50, z: 45 },
-  { name: 'Rust heather', f: 'b5362a-34_d0602a-24_7a2a3a-12_7a78b8-10_e8a840-12_d8707a-8', p: 2, w: 'dk', t: 45, z: 70 },
+  { name: 'Rust heather', f: 'b5362a-34_d0602a-24_7a2a3a-12_7a78b8-10_e8a840-12_d8707a-8', p: 2, w: 'dk', t: 45, z: 70, b: 75 },
   { name: 'Moor', f: '6a4c7d-40_8f6fa0-25_3f3350-15_b9a2c4-10_5d7a5a-10', p: 1, w: 'bulky', t: 35, z: 60 },
   { name: 'Sea glass', f: '7fb3a6-40_a9cfc4-25_4d8a86-20_e3efe6-10_3f5f73-5', p: 4, w: 'sport', t: 60, z: 20 },
 ];
@@ -37,12 +37,12 @@ function decode(q) {
   const ply = PLIES.includes(+get('p')) ? +get('p') : 3;
   const weight = WEIGHTS.some((w) => w.id === get('w')) ? get('w') : 'worsted';
   const num = (v, d) => (Number.isFinite(+v) && v !== undefined && v !== '' ? clamp(Math.round(+v), 0, 100) : d);
-  return { fibers, ply, weight, twist: num(get('t'), 50), fuzz: num(get('z'), 35) };
+  return { fibers, ply, weight, twist: num(get('t'), 50), fuzz: num(get('z'), 35), blend: num(get('b'), 50) };
 }
 
 function encode(s) {
   const f = s.fibers.map((x) => `${x.color.slice(1)}-${Math.round(x.pct * 10) / 10}`).join('_');
-  return `f=${f}&p=${s.ply}&w=${s.weight}&t=${s.twist}&z=${s.fuzz}`;
+  return `f=${f}&p=${s.ply}&w=${s.weight}&t=${s.twist}&z=${s.fuzz}&b=${s.blend}`;
 }
 
 function fromHash(hash) {
@@ -109,7 +109,7 @@ function load(text) {
 function renderPresets() {
   $('presets').replaceChildren(...PRESETS.map((p) => {
     const b = el('button', { className: 'chip', type: 'button' }, swatchDot(p.f), p.name);
-    b.onclick = () => load(`f=${p.f}&p=${p.p}&w=${p.w}&t=${p.t}&z=${p.z}`);
+    b.onclick = () => load(`f=${p.f}&p=${p.p}&w=${p.w}&t=${p.t}&z=${p.z}&b=${p.b ?? 50}`);
     return b;
   }));
 }
@@ -186,12 +186,14 @@ function renderYarnControls() {
   renderSeg('weight', WEIGHTS.map((w) => [w.id, w.name]), state.weight, (v) => { state.weight = v; renderYarnControls(); schedule(); });
   $('twist').value = state.twist; $('twistOut').textContent = state.twist;
   $('fuzz').value = state.fuzz; $('fuzzOut').textContent = state.fuzz;
+  $('blend').value = state.blend; $('blendOut').textContent = state.blend;
 }
 
 function renderAll() { renderFibers(); renderYarnControls(); }
 
 $('twist').oninput = (e) => { state.twist = +e.target.value; $('twistOut').textContent = state.twist; schedule(); };
 $('fuzz').oninput = (e) => { state.fuzz = +e.target.value; $('fuzzOut').textContent = state.fuzz; schedule(); };
+$('blend').oninput = (e) => { state.blend = +e.target.value; $('blendOut').textContent = state.blend; schedule(); };
 
 $('addFiber').onclick = () => {
   if (state.fibers.length >= MAX_FIBERS) return;

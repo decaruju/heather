@@ -66,8 +66,10 @@ float strayFiber(vec2 uv, float ang, float seed, out float rnd) {
 
 export function plyRelief(material, radius) {
   const uPly = { value: new THREE.Vector4(1, 0, 0, 0) };
+  const uPatch = { value: 0.6 };   // how patchy the colours are, from the Blend control
   if (material) material.onBeforeCompile = (shader) => {
     shader.uniforms.uPly = uPly;
+    shader.uniforms.uPatch = uPatch;
     shader.uniforms.uThick = { value: radius };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
@@ -86,6 +88,7 @@ export function plyRelief(material, radius) {
     shader.fragmentShader = shader.fragmentShader
       .replace('void main() {', `
         uniform vec4 uPly;
+        uniform float uPatch;
         ${PLY_GLSL}
         ${STRAY_GLSL}
         varying vec3 vPlyAxis;
@@ -133,7 +136,7 @@ export function plyRelief(material, radius) {
           float sat = (hi - min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b))) / max(hi, 0.001);
           vec3 tint = mix(vec3(0.8, 0.77, 1.05), vec3(1.25, 1.08, 0.8), smoothstep(0.25, 0.75, pn));
           // Seen from afar the patches blend into the yarn's overall colour.
-          float near = 0.6 * clamp(1.0 - fwidth(vPlyUv.y) * 14.0, 0.3, 1.0);
+          float near = uPatch * clamp(1.0 - fwidth(vPlyUv.y) * 14.0, 0.3, 1.0);
           diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.92 + 0.16 * pn), tint, clamp(sat * 1.6, 0.0, 1.0)), near);
           float ridge = plyRidge(vPlyUv, uPly);
           diffuseColor.rgb *= 1.0 - 0.6 * uPly.w / 0.36 * (1.0 - smoothstep(0.0, 0.45, ridge));
@@ -155,6 +158,7 @@ export function plyRelief(material, radius) {
   };
   if (material) material.customProgramCacheKey = () => 'ply-relief';
   const set = (spec, around, along) => {
+    uPatch.value = 1.2 * spec.patch;
     const n = spec.n;
     if (n < 2) { uPly.value.set(1, 0, 0, 0); return; }
     const m = Math.max(1, Math.round((n * LT) / pitches(spec.tau).ply));

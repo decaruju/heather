@@ -271,14 +271,13 @@ export function buildBundle(g, count, spec, ply, radial, { R = 1, light = [0, 0,
     const cx = P[a3] - nx * R, cy = P[a3 + 1] - ny * R, cz = P[a3 + 2] - nz * R;
     // Wool has fine and coarse hairs.
     const thick = 0.6 + 1.1 * rng() * rng();
-    const sun = shadow ? shadow(P[a3] + nx * R * 0.3, P[a3 + 1] + ny * R * 0.3, P[a3 + 2] + nz * R * 0.3) : 1;
     const u0 = UV[i * 2], v0 = UV[i * 2 + 1];
     const theta = Math.atan(-(ply.y / ply.x) * (6.2832 / LT)) + (rng() - 0.5) * 0.5;
     const ct = Math.cos(theta), st = Math.sin(theta), step = 0.3 + 0.25 * rng();
     const base = 0.015 + 0.04 * rng(), amp = rng() < 0.18 ? 0.1 + 0.4 * rng() * spec.fuzz : 0.03 * rng(), ph = rng() * 6.28;
     // Which colours are common here: a patch of the blend, not the whole of it.
     const patch = hash(Math.floor(u0 * 2.63) * 12.99 + Math.floor(v0 * 3) * 78.23 + 3.1);
-    const rgb = spec.colors[pick(spec.cum, clamp(0.55 * rng() + 0.45 * patch + (rng() - 0.5) * 0.5, 0, 0.9999))].rgb;
+    const rgb = spec.colors[pick(spec.cum, clamp((1 - 0.9 * spec.patch) * rng() + 0.9 * spec.patch * patch + (rng() - 0.5) * 0.5 * spec.patch, 0, 0.9999))].rgb;
     c.setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, THREE.SRGBColorSpace).multiplyScalar((0.85 + 0.5 * rng()) * (O && !flat ? O[a3] : 1));
     let px = 0, py = 0, pz = 0, shade = 0;
     for (let s = 0; s <= K; s++) {
@@ -291,6 +290,8 @@ export function buildBundle(g, count, spec, ply, radial, { R = 1, light = [0, 0,
       const cp = Math.cos(phi), sp = Math.sin(phi);
       const rx = nx * cp + tx * sp, ry = ny * cp + ty * sp, rz = nz * cp + tz * sp;
       pt[0] = cx + ax * a * R + rx * r; pt[1] = cy + ay * a * R + ry * r; pt[2] = cz + az * a * R + rz * r;
+      // Shadow is worked out at every point along the fiber.
+      const sun = shadow ? shadow(pt[0], pt[1], pt[2]) : 1;
       const lit = flat ? 1 : 0.5 + 0.9 * sun * Math.max(0, rx * kx + ry * ky + rz * kz);
       if (s > 0) {
         pos[w] = px; pos[w + 1] = py; pos[w + 2] = pz; pos[w + 3] = pt[0]; pos[w + 4] = pt[1]; pos[w + 5] = pt[2];
@@ -352,7 +353,7 @@ export class Ball {
     // Is the way to the key light blocked by other strands of the ball?
     const shadow = (x, y, z) => {
       let hit = 0;
-      for (const t of [0.9, 1.7, 2.8, 4.2]) {
+      for (const t of [1.2, 2.2, 3.4, 5]) {
         const qx = x + (L[0] / ll) * t, qy = y + (L[1] / ll) * t, qz = z + (L[2] / ll) * t, len = Math.hypot(qx, qy, qz);
         if (len < ball.surface(qx / len, qy / len, qz / len) - 0.45) hit++;
       }

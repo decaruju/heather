@@ -173,7 +173,7 @@ export class Sweater {
     this.bakeHairs.material.uniforms.uRes.value.set(tileSize, tileSize);
     this.bakeScene.add(this.bakeHairs);
     // The fibers the stitches are made of, baked into the fabric's colour.
-    this.bakeBundle = hairMesh(0.75);
+    this.bakeBundle = hairMesh(0.95);
     this.bakeBundle.onBeforeRender = () => {};
     this.bakeBundle.material.uniforms.uRes.value.set(tileSize, tileSize);
     this.bakeScene.add(this.bakeBundle);
@@ -231,7 +231,7 @@ export class Sweater {
       this.strips.forEach((m, i) => { m.geometry.dispose(); m.geometry = raglanStrip(i ? 1 : -1, w); });
     }
     this.bakeHairs.material.uniforms.uWidth.value = fiberStats(spec).wf * 1.3 * YARN_R;
-    this.bakeBundle.material.uniforms.uWidth.value = fiberStats(spec).wf * 1.5 * YARN_R;
+    this.bakeBundle.material.uniforms.uWidth.value = fiberStats(spec).wf * 2.1 * YARN_R;
     this.relief(spec, RADIAL, this.tiles[0].knit.stitchLen / PPS / YARN_R);
     for (const t of this.tiles) {
       this.bakeMesh.geometry = t.knit.geometry;
