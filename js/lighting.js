@@ -90,12 +90,16 @@ export function plyRelief(material, radius) {
         ${STRAY_GLSL}
         varying vec3 vPlyAxis;
         varying vec2 vPlyUv;
+        float gFiberSlope = 0.0;
+        float plyHash(vec2 v) { return fract(sin(dot(v, vec2(127.1, 311.7))) * 43758.5453); }
         void main() {`)
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
         {
           float plyPhase = fract(uPly.x * vPlyUv.y + uPly.y * vPlyUv.x);
           float slope = uPly.w * 1.9 * cos(3.14159265 * plyPhase) * plyPlump(vPlyUv, uPly);
           vec3 plyAxis = normalize(vPlyAxis);
+          // Each fiber is a tiny round ridge, so the strand has no smooth skin.
+          normal -= cross(plyAxis, normal) * gFiberSlope;
           normal = normalize(normal
             - cross(plyAxis, normal) * slope * uPly.x / 6.2831853
             - plyAxis * slope * uPly.y / ${LT.toFixed(1)});
@@ -116,7 +120,21 @@ export function plyRelief(material, radius) {
           float streak = mix(a, b, fx * fx * (3.0 - 2.0 * fx));
           float seen = clamp(1.0 - fwidth(fc.y) * 0.8, 0.0, 1.0);
           float round = sin(3.14159265 * fract(fc.y));
-          diffuseColor.rgb *= 1.0 + seen * ((streak - 0.5) * 0.36 + (round - 0.64) * 0.22);
+          diffuseColor.rgb *= 1.0 + seen * ((streak - 0.5) * 0.44 + (round - 0.64) * 0.26);
+          gFiberSlope = seen * 0.45 * cos(3.14159265 * fract(fc.y)) * (0.4 + streak);
+          // Carded wool is never evenly mixed: broad soft patches run warmer and
+          // brighter or cooler and darker, the more so the more colourful the blend.
+          vec2 pc = vPlyUv * vec2(2.63, 3.0) + vec2(0.7 * sin(vPlyUv.x * 0.83), 0.0);
+          vec2 pi = floor(pc), pf = fract(pc);
+          pf = pf * pf * (3.0 - 2.0 * pf);
+          #define PH(o) plyHash(vec2(pi.x + o.x, mod(pi.y + o.y, 3.0)))
+          float pn = mix(mix(PH(vec2(0.0, 0.0)), PH(vec2(1.0, 0.0)), pf.x), mix(PH(vec2(0.0, 1.0)), PH(vec2(1.0, 1.0)), pf.x), pf.y);
+          float hi = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b));
+          float sat = (hi - min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b))) / max(hi, 0.001);
+          vec3 tint = mix(vec3(0.8, 0.77, 1.05), vec3(1.25, 1.08, 0.8), smoothstep(0.25, 0.75, pn));
+          // Seen from afar the patches blend into the yarn's overall colour.
+          float near = 0.6 * clamp(1.0 - fwidth(vPlyUv.y) * 14.0, 0.3, 1.0);
+          diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.92 + 0.16 * pn), tint, clamp(sat * 1.6, 0.0, 1.0)), near);
           float ridge = plyRidge(vPlyUv, uPly);
           diffuseColor.rgb *= 1.0 - 0.6 * uPly.w / 0.36 * (1.0 - smoothstep(0.0, 0.45, ridge));
           // The surface is a tangle: fibers of the blend lie across the strand
