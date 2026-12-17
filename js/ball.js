@@ -13,7 +13,7 @@ const TAPC = [0, 1, 0.5, -0.5, -1, -0.5, 0.5], TAPS = [0, 0, 0.866, 0.866, 0, -0
 // strand rests on the ones wound before it instead of passing through them.
 function buildBall(Rb, radial, SEG) {
   const rng = mulberry32(31);
-  const perBand = Math.max(4, Math.round((0.56 * Rb) / PITCH));
+  const perBand = Math.max(4, Math.round((clamp(0.56 - (Rb - 35) * 0.009, 0.34, 0.56) * Rb) / PITCH));
   const Rc = Rb - 8;
   // Height map on the six faces of a cube: cells of even size, no poles.
   // A cell is about one yarn radius wide everywhere (the faces are warped to even them out).
@@ -269,7 +269,7 @@ export function buildBundle(g, count, spec, ply, radial, { R = 1, light = [0, 0,
       i = -1;
     }
     if (i < 0) continue;
-    if (lone) { tuft = 4 + Math.floor(rng() * 12); tuftI = i; tuftDir = (rng() - 0.5) * (rng() < 0.15 ? 1.8 : 0.5); tuftAmp = rng() < 0.3 ? 0.1 + 0.4 * rng() * spec.fuzz : 0.03 * rng(); tuftPh = rng() * 6.28; tuftLit = 0.68 + 0.6 * rng(); }
+    if (lone) { tuft = 3 + Math.floor(rng() * 7); tuftI = i; tuftDir = (rng() - 0.5) * (rng() < 0.15 ? 1.8 : 0.5); tuftAmp = rng() < 0.3 ? 0.1 + 0.4 * rng() * spec.fuzz : 0.03 * rng(); tuftPh = rng() * 6.28; tuftLit = 0.75 + 0.5 * rng(); }
     const a3 = i * 3, nx = N[a3], ny = N[a3 + 1], nz = N[a3 + 2];
     let ax = A[a3] / 127, ay = A[a3 + 1] / 127, az = A[a3 + 2] / 127;
     const al = Math.hypot(ax, ay, az) || 1; ax /= al; ay /= al; az /= al;
@@ -325,13 +325,13 @@ export class Ball {
     this.small = small;
     const s = view.scene;
     studio(s, { target: new THREE.Vector3(), reach: 7, box: 2.3, normalBias: 0.004, bias: -0.0008, mapSize: small ? 2048 : 4096,
-      keyDir: [-0.5, 0.75, 0.45], fillDir: [0.8, 0.25, 0.55], rimDir: [0.1, 0.5, -0.85], key: 4.3, sky: 2.85, soft: 3, shade: 0.72 });
+      keyDir: [-0.5, 0.75, 0.45], fillDir: [0.8, 0.25, 0.55], rimDir: [0.1, 0.5, -0.85], key: 4.75, sky: 3.15, soft: 3, shade: 0.72 });
 
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), tableMaterial(40));
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -1;
     ground.receiveShadow = true;
-    ground.material.color.setScalar(0.44);   // the ball is lit brighter than the other views; keep the table the same tone
+    ground.material.color.setScalar(0.4);   // the ball is lit brighter than the other views; keep the table the same tone
     s.add(ground);
 
     this.material = new THREE.MeshPhysicalMaterial({ map: yarnTex, bumpMap: bumpTex, bumpScale: 0.4, roughness: 1, vertexColors: true, sheen: 0.4, sheenRoughness: 0.85 });
@@ -376,8 +376,8 @@ export class Ball {
   }
 
   update(spec) {
-    // A ball about 7 cm across, measured in yarn radii.
-    const Rb = Math.round(clamp(70 / spec.weight.dia, 22, 60));
+    // A ball about 8 cm across, measured in yarn radii.
+    const Rb = Math.round(clamp(80 / spec.weight.dia, 22, 60));
     if (Rb !== this.Rb) {
       this.Rb = Rb;
       this.fine = Rb <= 40 && !this.small;
@@ -391,7 +391,7 @@ export class Ball {
     this.relief(spec, this.fine ? 16 : 8, (6.283 * this.Rb) / this.seg);
     this.fuzz.update(spec);
     const lin = new THREE.Color().setRGB(spec.avg[0] / 255, spec.avg[1] / 255, spec.avg[2] / 255, THREE.SRGBColorSpace);
-    this.coreMat.color.setScalar(0.16);
+    this.coreMat.color.setScalar(0.38);
     this.coreTex.needsUpdate = true;
     this.hairs.material.uniforms.uWidth.value = (fiberStats(spec).wf * 1.3) / this.ball.top;
     this.hairs.geometry.dispose();
