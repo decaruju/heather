@@ -89,7 +89,7 @@ export function buildKnit({
         // Strands deep in the fabric, and faces turned into it, receive less light.
         // Deep between the stitches little light gets in.
         const dz = smooth((pos[v * 3 + 2] - zLo) / (zHi - zLo));
-        const ao = (0.2 + 0.8 * dz * Math.sqrt(dz)) * (0.6 + 0.4 * Math.max(0, nz));
+        const ao = (0.1 + 0.9 * dz * Math.sqrt(dz)) * (0.6 + 0.4 * Math.max(0, nz));
         occ[v * 3] = occ[v * 3 + 1] = occ[v * 3 + 2] = ao;
       }
       if (p < P - 1) {

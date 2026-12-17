@@ -240,8 +240,8 @@ function init3d() {
   views = {
     yarn: new View(box('yarn'), { fov: 26, near: 0.5, far: 80, dof: small ? 0 : 0.03 }),
     ball: new View(box('ball'), { fov: 26, near: 0.5, far: 80, shadows: true, dof: small ? 0 : 0.024, contrast: 1.9 }),
-    swatch: new View(box('swatch'), { fov: 26, near: 1, far: 300, shadows: true, dof: small ? 0 : 0.028, contrast: 1.0 }),
-    sweater: new View(box('sweater'), { fov: 26, near: 10, far: 2000, shadows: true, dof: small ? 0 : 0.02, contrast: 0.9 }),
+    swatch: new View(box('swatch'), { fov: 26, near: 1, far: 300, shadows: true, dof: small ? 0 : 0.028, contrast: 1.3 }),
+    sweater: new View(box('sweater'), { fov: 26, near: 10, far: 2000, shadows: true, dof: small ? 0 : 0.02, contrast: 1.6 }),
   };
   const aniso = views.swatch.renderer.capabilities.getMaxAnisotropy();
   const tex = (canvas, srgb) => {

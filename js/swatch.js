@@ -11,7 +11,7 @@ export class Swatch {
     this.view = view;
     this.small = small;
     const s = view.scene;
-    studio(s, { target: new THREE.Vector3(), reach: 22, box: 8, normalBias: 0.012, key: 2.75, sky: 1.2,
+    studio(s, { target: new THREE.Vector3(), reach: 22, box: 8, normalBias: 0.012, key: 2.75, sky: 1.1, shade: 0.85,
       keyDir: [-0.55, 0.6, 0.58], fillDir: [0.7, -0.2, 0.7], rimDir: [0.2, 0.9, 0.35] });
 
     this.table = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), tableMaterial(40));
@@ -66,7 +66,7 @@ export class Swatch {
       this.back.scale.set(cols - 0.6, rows * rh - 0.5, 1);
       this.back.position.z = this.knit.zMin * 0.35;
     }
-    this.backMat.color.setRGB(...spec.avg.map((c) => (c / 255) * 0.09), THREE.SRGBColorSpace);
+    this.backMat.color.setRGB(...spec.avg.map((c) => (c / 255) * 0.04), THREE.SRGBColorSpace);
     this.fuzz.update(spec);
     this.relief(spec, this.radial, this.knit.stitchLen / this.pps / YARN_R);
     const lin = spec.avg.map((c) => c / 255);

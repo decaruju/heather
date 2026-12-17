@@ -290,7 +290,7 @@ export function buildBundle(g, count, spec, ply, radial, { R = 1, light = [0, 0,
     const patch = hash(Math.floor(u0 * 2.63) * 12.99 + Math.floor(v0 * 3) * 78.23 + 3.1);
     // A tuft is mostly fibers of one colour, the more so the patchier the blend.
     if (lone || rng() > 0.15 + 0.55 * spec.patch) tuftCol = pick(spec.cum, clamp((1 - 0.9 * spec.patch) * rng() + 0.9 * spec.patch * patch + (rng() - 0.5) * 0.5 * spec.patch, 0, 0.9999));
-    const rgb = spec.colors[tuftCol].rgb.map((v, k) => v * 0.64 + spec.avg[k] * 0.36);   // fibers pick up colour from their neighbours
+    const rgb = spec.colors[tuftCol].rgb.map((v, k) => v * 0.56 + spec.avg[k] * 0.44);   // fibers pick up colour from their neighbours
     c.setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, THREE.SRGBColorSpace).multiplyScalar((0.4 + 1.2 * rng()) * tuftLit * (O && !flat ? O[a3] : 1));
     let px = 0, py = 0, pz = 0, shade = 0;
     for (let s = 0; s <= K; s++) {

@@ -173,7 +173,7 @@ export class Sweater {
     this.bakeHairs.material.uniforms.uRes.value.set(tileSize, tileSize);
     this.bakeScene.add(this.bakeHairs);
     // The fibers the stitches are made of, baked into the fabric's colour.
-    this.bakeBundle = hairMesh(0.95);
+    this.bakeBundle = hairMesh(0.75, 1);
     this.bakeBundle.onBeforeRender = () => {};
     this.bakeBundle.material.uniforms.uRes.value.set(tileSize, tileSize);
     this.bakeScene.add(this.bakeBundle);
