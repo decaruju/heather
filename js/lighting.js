@@ -39,6 +39,29 @@ float plyPlump(vec2 uv, vec4 ply) {
 }
 float plyRidge(vec2 uv, vec4 ply) {
   return max(sin(3.14159265 * fract(ply.x * uv.y + ply.y * uv.x)), 0.0) * plyPlump(uv, ply);
+}
+// Hand-spun yarn is never even: it swells and thins, with a slub now and then.
+float yarnSwell(float u) {
+  float slub = max(sin(u * 1.3 + 0.4) * sin(u * 0.37 + 2.0), 0.0);
+  return 0.09 * sin(u * 2.3) + 0.06 * sin(u * 5.9 + 1.7) + 0.03 * sin(u * 13.0 + 0.6) + 0.2 * slub * slub * slub - 0.02;
+}`;
+
+// Fragment shaders only.
+const STRAY_GLSL = /* glsl */ `
+// One family of loose fibers lying across the yarn at an angle: returns how much
+// of the pixel a fiber covers, and a random number that is the fiber's own.
+float strayFiber(vec2 uv, float ang, float seed, out float rnd) {
+  vec2 p = uv * vec2(16.0, 6.2831853);
+  float c = cos(ang), s = sin(ang);
+  vec2 q = vec2(c * p.x + s * p.y, c * p.y - s * p.x) * vec2(0.7, 8.0);
+  float row = floor(q.y);
+  q.x += fract(sin(row * 91.7 + seed) * 43758.5) * 7.0;
+  rnd = fract(sin(dot(vec2(floor(q.x), row), vec2(12.9898, 78.233)) + seed) * 43758.5453);
+  float along = fract(q.x);
+  float bend = (fract(rnd * 57.31) - 0.5) * 0.6 * sin(6.2831853 * along + rnd * 9.0);
+  float across = abs(fract(q.y) - 0.5 - bend);
+  float fw = fwidth(q.y);
+  return step(0.25, rnd) * sin(3.14159265 * along) * (1.0 - smoothstep(0.17 - fw, 0.17 + fw, across)) * clamp(1.0 - fw * 1.3, 0.0, 1.0);
 }`;
 
 export function plyRelief(material, radius) {
@@ -58,12 +81,13 @@ export function plyRelief(material, radius) {
         vPlyAxis = normalMatrix * aAxis;
         // Hand-spun yarn is never even: it swells and thins along its length.
         transformed += normal * (uPly.z * (plyRidge(uv, uPly) - 0.7)
-          + uThick * (0.09 * sin(uv.x * 2.3) + 0.06 * sin(uv.x * 5.9 + 1.7) + 0.03 * sin(uv.x * 13.0 + 0.6)));`);
+          + uThick * yarnSwell(uv.x));`);
     // Lean the normal with the slope of the relief, so each ply shades as a round lobe.
     shader.fragmentShader = shader.fragmentShader
       .replace('void main() {', `
         uniform vec4 uPly;
         ${PLY_GLSL}
+        ${STRAY_GLSL}
         varying vec3 vPlyAxis;
         varying vec2 vPlyUv;
         void main() {`)
@@ -94,7 +118,21 @@ export function plyRelief(material, radius) {
           float round = sin(3.14159265 * fract(fc.y));
           diffuseColor.rgb *= 1.0 + seen * ((streak - 0.5) * 0.36 + (round - 0.64) * 0.22);
           float ridge = plyRidge(vPlyUv, uPly);
-          diffuseColor.rgb *= 1.0 - 0.45 * uPly.w / 0.36 * (1.0 - smoothstep(0.0, 0.3, ridge));
+          diffuseColor.rgb *= 1.0 - 0.6 * uPly.w / 0.36 * (1.0 - smoothstep(0.0, 0.45, ridge));
+          // The surface is a tangle: fibers of the blend lie across the strand
+          // every which way, each in its own colour.
+          #ifdef USE_MAP
+          for (int i = 0; i < 4; i++) {
+            float fi = float(i), rnd;
+            float cov = strayFiber(vPlyUv, 0.45 + fi * 0.8 - step(1.5, fi) * 3.3, fi * 17.0, rnd);
+            if (cov > 0.01) {
+              vec3 fcol = texture2D(map, vMapUv + vec2(rnd * 3.1, rnd * 0.71 + fi * 0.13)).rgb;
+              float lum = dot(fcol, vec3(0.3, 0.6, 0.1));
+              fcol = max(mix(vec3(lum), fcol, 1.7), 0.0) * (0.75 + 0.9 * fract(rnd * 31.7));
+              diffuseColor.rgb = mix(diffuseColor.rgb, fcol, cov * 0.9);
+            }
+          }
+          #endif
         }`);
   };
   if (material) material.customProgramCacheKey = () => 'ply-relief';
@@ -120,9 +158,11 @@ export function fuzzShells(mesh, props, uPly, radius, layers = 4) {
   const shells = [];
   for (let i = 0; i < layers; i++) {
     const uLayer = { value: (i + 1) / layers };
+    // The first layer lies along the yarn, the others across it at their own angle.
+    const uAng = { value: i === 0 ? 0 : (i % 2 ? 0.55 : -0.8) * (1 + 0.3 * i) };
     const material = new THREE.MeshPhysicalMaterial({ ...props, roughness: 1, alphaToCoverage: true });
     material.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, { uPly, uFuzz, uLayer, uThick: { value: radius } });
+      Object.assign(shader.uniforms, { uPly, uFuzz, uLayer, uAng, uThick: { value: radius } });
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>
           uniform vec4 uPly; uniform float uFuzz, uLayer, uThick;
@@ -130,16 +170,18 @@ export function fuzzShells(mesh, props, uPly, radius, layers = 4) {
           varying vec2 vPlyUv;`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>
           vPlyUv = uv;
-          transformed += normal * (uFuzz * uLayer + uThick * (0.09 * sin(uv.x * 2.3) + 0.06 * sin(uv.x * 5.9 + 1.7) + 0.03 * sin(uv.x * 13.0 + 0.6))
+          transformed += normal * (uFuzz * uLayer + uThick * yarnSwell(uv.x)
             + uPly.z * (plyRidge(uv, uPly) - 0.7));`);
       shader.fragmentShader = shader.fragmentShader
         .replace('void main() {', `
-          uniform float uLayer;
+          uniform float uLayer, uAng;
           varying vec2 vPlyUv;
           void main() {`)
         .replace('#include <map_fragment>', `#include <map_fragment>
           {
-            vec2 fc = vPlyUv * vec2(16.0, 84.0);
+            vec2 fp = vPlyUv * vec2(16.0, 6.2831853);
+            float ca = cos(uAng), sa = sin(uAng);
+            vec2 fc = vec2(ca * fp.x + sa * fp.y, ca * fp.y - sa * fp.x) * vec2(1.0, 13.4);
             float row = floor(fc.y);
             fc.x += fract(sin(row * 91.7) * 43758.5) * 7.0;
             float rnd = fract(sin(dot(vec2(floor(fc.x), row), vec2(12.9898, 78.233))) * 43758.5453);
@@ -155,7 +197,8 @@ export function fuzzShells(mesh, props, uPly, radius, layers = 4) {
             #ifdef USE_MAP
               diffuseColor.rgb = texture2D(map, vMapUv + vec2(rnd * 3.1, rnd2 * 0.71)).rgb;
             #endif
-            diffuseColor.rgb *= 1.15 + 0.35 * uLayer;
+            float lum = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1));
+            diffuseColor.rgb = max(mix(vec3(lum), diffuseColor.rgb, 1.45), 0.0) * (1.05 + 0.5 * rnd2);
           }`);
     };
     material.customProgramCacheKey = () => 'fuzz-shell';
