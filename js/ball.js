@@ -254,7 +254,7 @@ export function buildBundle(g, count, spec, ply, radial, { R = 1, light = [0, 0,
   const c = new THREE.Color(), pt = [0, 0, 0];
   let w = 0;
   // Fibers come in tufts: a handful that lie side by side and lift together.
-  let tuft = 0, tuftI = 0, tuftDir = 0, tuftAmp = 0, tuftPh = 0;
+  let tuft = 0, tuftI = 0, tuftDir = 0, tuftAmp = 0, tuftPh = 0, tuftCol = 0;
   for (let f = 0; f < count; f++) {
     let i = -1;
     if (tuft > 0) {
@@ -269,7 +269,7 @@ export function buildBundle(g, count, spec, ply, radial, { R = 1, light = [0, 0,
       i = -1;
     }
     if (i < 0) continue;
-    if (lone) { tuft = 3 + Math.floor(rng() * 7); tuftI = i; tuftDir = (rng() - 0.5) * (rng() < 0.15 ? 1.8 : 0.5); tuftAmp = rng() < 0.3 ? 0.1 + 0.4 * rng() * spec.fuzz : 0.03 * rng(); tuftPh = rng() * 6.28; }
+    if (lone) { tuft = 4 + Math.floor(rng() * 12); tuftI = i; tuftDir = (rng() - 0.5) * (rng() < 0.15 ? 1.8 : 0.5); tuftAmp = rng() < 0.3 ? 0.1 + 0.4 * rng() * spec.fuzz : 0.03 * rng(); tuftPh = rng() * 6.28; }
     const a3 = i * 3, nx = N[a3], ny = N[a3 + 1], nz = N[a3 + 2];
     let ax = A[a3] / 127, ay = A[a3 + 1] / 127, az = A[a3 + 2] / 127;
     const al = Math.hypot(ax, ay, az) || 1; ax /= al; ay /= al; az /= al;
@@ -288,7 +288,9 @@ export function buildBundle(g, count, spec, ply, radial, { R = 1, light = [0, 0,
     const base = 0.015 + 0.04 * rng(), amp = tuftAmp * (0.6 + 0.8 * rng()), ph = tuftPh + (rng() - 0.5) * 0.8;
     // Which colours are common here: a patch of the blend, not the whole of it.
     const patch = hash(Math.floor(u0 * 2.63) * 12.99 + Math.floor(v0 * 3) * 78.23 + 3.1);
-    const rgb = spec.colors[pick(spec.cum, clamp((1 - 0.9 * spec.patch) * rng() + 0.9 * spec.patch * patch + (rng() - 0.5) * 0.5 * spec.patch, 0, 0.9999))].rgb;
+    // A tuft is mostly fibers of one colour, the more so the patchier the blend.
+    if (lone || rng() > 0.15 + 0.55 * spec.patch) tuftCol = pick(spec.cum, clamp((1 - 0.9 * spec.patch) * rng() + 0.9 * spec.patch * patch + (rng() - 0.5) * 0.5 * spec.patch, 0, 0.9999));
+    const rgb = spec.colors[tuftCol].rgb;
     c.setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, THREE.SRGBColorSpace).multiplyScalar((0.7 + 0.75 * rng()) * (O && !flat ? O[a3] : 1));
     let px = 0, py = 0, pz = 0, shade = 0;
     for (let s = 0; s <= K; s++) {
