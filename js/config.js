@@ -16,7 +16,7 @@ export const PLIES = [1, 2, 3, 4, 6, 8];
 
 export const LT = 16;          // length of yarn covered by one texture period, in yarn radii
 export const ROW_RATIO = 1.38; // rows per stitch (stockinette)
-export const YARN_R = 0.23;    // yarn radius inside the fabric, in stitch widths
+export const YARN_R = 0.18;    // yarn radius inside the fabric, in stitch widths
 
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));

@@ -3,7 +3,8 @@
 import * as THREE from 'three';
 import { mulberry32, smooth, lerp, pick } from './config.js';
 
-const LOOP_A = 1.4; // how far the loop bulges sideways
+const LOOP_A = 1.5; // how far the loop bulges sideways
+const LIFT = 1.0;   // how much the base of a loop lies over the head of the loop below
 
 export function buildKnit({
   cols, rows, rh, r, purl = null, zoff = null, pps = 20, radial = 8,
@@ -33,7 +34,7 @@ export function buildKnit({
   const occ = new Float32Array(rows * P * ring * 3);
   const idx = new Uint32Array(rows * (P - 1) * radial * 6);
   const paths = [];
-  const zLo = -(d + r) * 0.8, zHi = (d + r) * 0.75;
+  const zLo = -(d + r) * 0.8, zHi = (d * 1.3 + r) * 0.75;
   let ip = 0;
 
   const sgn = (i, j) => (purl && purl(i, j) ? -1 : 1);
@@ -56,7 +57,11 @@ export function buildKnit({
       }
       path[p * 3] = (t + LOOP_A * Math.sin(2 * t)) / TAU - (cols - 1) / 2;
       path[p * 3 + 1] = h * Math.cos(t) + (j - (rows - 1) / 2) * rh;
-      path[p * 3 + 2] = -s * d * Math.cos(2 * t) + zz;
+      // Legs in front, head and feet behind. The lower half of each leg comes
+      // forward and the upper half sinks back, so a new loop covers the top of
+      // the one it was pulled through and each row shows a single V.
+      const st = Math.sin(t);
+      path[p * 3 + 2] = -s * d * (Math.cos(2 * t) + LIFT * Math.cos(t) * st * st) + zz;
     }
     paths.push(path);
 
@@ -98,7 +103,7 @@ export function buildKnit({
   geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   geometry.setAttribute('color', new THREE.BufferAttribute(occ, 3));
   geometry.setIndex(new THREE.BufferAttribute(idx, 1));
-  return { geometry, paths, r, zMin: -(d + r), zMax: d + r };
+  return { geometry, paths, r, zMin: -(d + r), zMax: d * 1.3 + r };
 }
 
 // Short loose fibers standing off the fabric surface.
