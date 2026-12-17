@@ -253,14 +253,23 @@ export function buildBundle(g, count, spec, ply, radial, { R = 1, light = [0, 0,
   const kl = Math.hypot(...light), kx = light[0] / kl, ky = light[1] / kl, kz = light[2] / kl;
   const c = new THREE.Color(), pt = [0, 0, 0];
   let w = 0;
+  // Fibers come in tufts: a handful that lie side by side and lift together.
+  let tuft = 0, tuftI = 0, tuftDir = 0, tuftAmp = 0, tuftPh = 0;
   for (let f = 0; f < count; f++) {
-    let i = 0;
-    for (let tries = 0; tries < 12; tries++) {
+    let i = -1;
+    if (tuft > 0) {
+      tuft--;
+      i = tuftI + Math.round((rng() - 0.5) * 2.6) + ring * Math.round((rng() - 0.5) * 2.6);
+      if (i < 0 || i >= nv || i % ring >= radial || !seen(i)) i = -1;
+    }
+    const lone = i < 0;
+    for (let tries = 0; lone && tries < 12; tries++) {
       i = Math.floor(rng() * nv);
       if (i % ring < radial && seen(i)) break;
       i = -1;
     }
     if (i < 0) continue;
+    if (lone) { tuft = 3 + Math.floor(rng() * 7); tuftI = i; tuftDir = (rng() - 0.5) * (rng() < 0.15 ? 1.8 : 0.5); tuftAmp = rng() < 0.3 ? 0.1 + 0.4 * rng() * spec.fuzz : 0.03 * rng(); tuftPh = rng() * 6.28; }
     const a3 = i * 3, nx = N[a3], ny = N[a3 + 1], nz = N[a3 + 2];
     let ax = A[a3] / 127, ay = A[a3 + 1] / 127, az = A[a3 + 2] / 127;
     const al = Math.hypot(ax, ay, az) || 1; ax /= al; ay /= al; az /= al;
@@ -272,11 +281,11 @@ export function buildBundle(g, count, spec, ply, radial, { R = 1, light = [0, 0,
     // Wool has fine and coarse hairs.
     const thick = 0.6 + 1.1 * rng() * rng();
     const u0 = UV[i * 2], v0 = UV[i * 2 + 1];
-    const theta = Math.atan(-(ply.y / ply.x) * (6.2832 / LT)) + (rng() - 0.5) * (rng() < 0.15 ? 1.8 : 0.5);
+    const theta = Math.atan(-(ply.y / ply.x) * (6.2832 / LT)) + tuftDir + (rng() - 0.5) * 0.22;
     // No two fibers alike: long and short, straight and crimped.
     const ct = Math.cos(theta), st = Math.sin(theta), step = 0.18 + 0.5 * rng() * rng() + 0.12 * rng();
     const crimp = 0.03 + 0.16 * rng() * rng(), cf = 1.2 + 1.6 * rng();
-    const base = 0.015 + 0.04 * rng(), amp = rng() < 0.18 ? 0.1 + 0.4 * rng() * spec.fuzz : 0.03 * rng(), ph = rng() * 6.28;
+    const base = 0.015 + 0.04 * rng(), amp = tuftAmp * (0.6 + 0.8 * rng()), ph = tuftPh + (rng() - 0.5) * 0.8;
     // Which colours are common here: a patch of the blend, not the whole of it.
     const patch = hash(Math.floor(u0 * 2.63) * 12.99 + Math.floor(v0 * 3) * 78.23 + 3.1);
     const rgb = spec.colors[pick(spec.cum, clamp((1 - 0.9 * spec.patch) * rng() + 0.9 * spec.patch * patch + (rng() - 0.5) * 0.5 * spec.patch, 0, 0.9999))].rgb;
@@ -314,13 +323,13 @@ export class Ball {
     this.small = small;
     const s = view.scene;
     studio(s, { target: new THREE.Vector3(), reach: 7, box: 2.3, normalBias: 0.004, bias: -0.0008, mapSize: small ? 2048 : 4096,
-      keyDir: [-0.5, 0.75, 0.45], fillDir: [0.8, 0.25, 0.55], rimDir: [0.1, 0.5, -0.85], key: 6.5, sky: 3.1, soft: 3, shade: 0.85 });
+      keyDir: [-0.5, 0.75, 0.45], fillDir: [0.8, 0.25, 0.55], rimDir: [0.1, 0.5, -0.85], key: 7.4, sky: 3.5, soft: 3, shade: 0.96 });
 
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), tableMaterial(40));
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -1;
     ground.receiveShadow = true;
-    ground.material.color.setScalar(0.31);   // the ball is lit brighter than the other views; keep the table the same tone
+    ground.material.color.setScalar(0.28);   // the ball is lit brighter than the other views; keep the table the same tone
     s.add(ground);
 
     this.material = new THREE.MeshPhysicalMaterial({ map: yarnTex, bumpMap: bumpTex, bumpScale: 0.4, roughness: 1, vertexColors: true, sheen: 0.4, sheenRoughness: 0.85 });
@@ -341,7 +350,7 @@ export class Ball {
     this.hairs = hairMesh(0.55);
     this.mesh.add(this.hairs);
     // Closer still, the outer strands are drawn fiber by fiber.
-    this.bundle = hairMesh(0.82);
+    this.bundle = hairMesh(0.82, 1);
     this.mesh.add(this.bundle);
     view.onRender.push((zoom) => { this.bundle.visible = !small && this.fine && zoom > 1.25; });
     s.add(this.mesh);
@@ -359,7 +368,7 @@ export class Ball {
         const qx = x + (L[0] / ll) * t, qy = y + (L[1] / ll) * t, qz = z + (L[2] / ll) * t, len = Math.hypot(qx, qy, qz);
         if (len < ball.surface(qx / len, qy / len, qz / len) - 0.45) hit++;
       }
-      return 1 - 0.7 * Math.min(1, hit / 2);
+      return 1 - 0.88 * Math.min(1, hit / 2);
     };
     return buildBundle(ball.geo, 80000, spec, this.relief.uniform.value, 16, { light: L, seen: (i) => O[i * 3] > 0.5, shadow });
   }

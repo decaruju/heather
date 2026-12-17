@@ -5,7 +5,7 @@ import * as THREE from 'three';
 
 const VERT = /* glsl */ `
 uniform vec2 uRes;
-uniform float uWidth;
+uniform float uWidth, uHalo;
 attribute vec3 aOther;
 attribute vec2 aSide;
 attribute float aWide;
@@ -20,7 +20,7 @@ void main() {
   float l = length(d);
   d = l > 1e-5 ? d / l : vec2(1.0, 0.0);
   // Drawn a little wider than the fiber, with a soft edge.
-  float px = uWidth * aWide * 1.35 * projectionMatrix[1][1] * uRes.y * 0.5 / c.w;
+  float px = uWidth * aWide * (1.35 + 1.5 * uHalo) * projectionMatrix[1][1] * uRes.y * 0.5 / c.w;
   float w = max(px, 1.0);
   vEdge = vec2(aSide.x * aSide.y, w);
   vA = min(px, 1.0);
@@ -30,21 +30,26 @@ void main() {
 }`;
 
 const FRAG = /* glsl */ `
-uniform float uOpacity;
+uniform float uOpacity, uHalo;
 varying vec3 vCol;
 varying float vA;
 varying vec2 vEdge;
 void main() {
   // A fiber is round: brightest along its middle, fading out at the sides.
   float soft = vEdge.y > 1.5 ? 1.0 - smoothstep(0.3, 1.0, abs(vEdge.x)) : 1.0;
+  // With a halo the fiber is a soft core inside a faint, wider glow of fuzz.
+  if (uHalo > 0.0 && vEdge.y > 1.5) {
+    float x = abs(vEdge.x) * (1.0 + 1.1 * uHalo);
+    soft = max(1.0 - smoothstep(0.3, 1.0, x), 0.3 * exp(-3.0 * vEdge.x * vEdge.x) * (1.0 - smoothstep(0.8, 1.0, abs(vEdge.x))));
+  }
   gl_FragColor = vec4(vCol * (0.85 + 0.25 * soft), vA * uOpacity * soft);
   #include <colorspace_fragment>
 }`;
 
-export function hairMesh(opacity = 0.8) {
+export function hairMesh(opacity = 0.8, halo = 0) {
   const material = new THREE.ShaderMaterial({
     vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide,
-    uniforms: { uRes: { value: new THREE.Vector2(1, 1) }, uWidth: { value: 0.01 }, uOpacity: { value: opacity } },
+    uniforms: { uRes: { value: new THREE.Vector2(1, 1) }, uWidth: { value: 0.01 }, uOpacity: { value: opacity }, uHalo: { value: halo } },
   });
   const mesh = new THREE.Mesh(new THREE.BufferGeometry(), material);
   mesh.frustumCulled = false;
