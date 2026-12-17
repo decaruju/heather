@@ -192,7 +192,7 @@ function buildBall(Rb, radial, SEG) {
       bury += clamp(depth / 3, 0, 1);
     }
     const facing = nor[v] * ox + nor[v + 1] * oy + nor[v + 2] * oz;
-    occ[v] = occ[v + 1] = occ[v + 2] = (0.45 + 0.55 * smoothstep(-0.8, 0.8, facing)) * (1 - 0.55 * bury / 7);
+    occ[v] = occ[v + 1] = occ[v + 2] = (0.3 + 0.7 * smoothstep(-0.7, 0.8, facing)) * (1 - 0.78 * bury / 7);
   }
   geo.setAttribute('color', new THREE.BufferAttribute(occ, 3));
   // Height of the finished surface in a given direction, for placing stray fibers.
@@ -314,13 +314,13 @@ export class Ball {
     this.small = small;
     const s = view.scene;
     studio(s, { target: new THREE.Vector3(), reach: 7, box: 2.3, normalBias: 0.004, bias: -0.0008, mapSize: small ? 2048 : 4096,
-      keyDir: [-0.5, 0.75, 0.45], fillDir: [0.8, 0.25, 0.55], rimDir: [0.1, 0.5, -0.85], key: 5.2, sky: 2.3, soft: 3, shade: 0.85 });
+      keyDir: [-0.5, 0.75, 0.45], fillDir: [0.8, 0.25, 0.55], rimDir: [0.1, 0.5, -0.85], key: 6.0, sky: 2.75, soft: 3, shade: 0.85 });
 
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), tableMaterial(40));
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -1;
     ground.receiveShadow = true;
-    ground.material.color.setScalar(0.4);   // the ball is lit brighter than the other views; keep the table the same tone
+    ground.material.color.setScalar(0.34);   // the ball is lit brighter than the other views; keep the table the same tone
     s.add(ground);
 
     this.material = new THREE.MeshPhysicalMaterial({ map: yarnTex, bumpMap: bumpTex, bumpScale: 0.4, roughness: 1, vertexColors: true, sheen: 0.4, sheenRoughness: 0.85 });
