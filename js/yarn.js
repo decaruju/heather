@@ -85,7 +85,7 @@ void main() {
   vec3 H = normalize(L + V);
   // Wool is matte: almost all diffuse, with only a trace of glint off the scales
   // and a faint coloured sheen from light that went through the fiber and back.
-  float diff = sinTo(T, L) * clamp(0.5 + 0.5 * dot(nf, L), 0.0, 1.0);
+  float diff = mix(sinTo(T, L), 1.0, 0.25) * clamp(0.55 + 0.45 * dot(nf, L), 0.0, 1.0);
   float glint = pow(sinTo(normalize(Ts - nf * 0.1), H), 40.0) * 0.012;
   float sheen = pow(sinTo(normalize(Ts + nf * 0.14), H), 14.0) * 0.05;
   // Light from behind passes through thin fibers and makes loose ones glow.
@@ -126,7 +126,7 @@ export function yarnGround(bg, depth = 1.9) {
   return m;
 }
 
-export function buildYarn(spec, { maxFibers = 7000, points = 120, L = 22 } = {}) {
+export function buildYarn(spec, { maxFibers = 7000, points = 170, L = 34 } = {}) {
   const rng = mulberry32(11);
   const { n, tau, fuzz, colors, cum, avg } = spec;
   const { a, rp } = plyGeom(n);
@@ -134,7 +134,7 @@ export function buildYarn(spec, { maxFibers = 7000, points = 120, L = 22 } = {})
   const { ply: Pp, single: Ps } = pitches(tau);
   const kp = n > 1 ? (2 * Math.PI) / Pp : 0;
   const ks = n > 1 ? -1.3 * kp : (2 * Math.PI) / Ps;
-  const Nf = Math.round(fuzz * N * 0.07), Pf = 28;
+  const Nf = Math.round((0.08 + fuzz) * N * 0.45), Pf = 34;
 
   const totalPts = (N + n) * points + Nf * Pf;
   const pos = new Float32Array(totalPts * 6);
@@ -172,41 +172,47 @@ export function buildYarn(spec, { maxFibers = 7000, points = 120, L = 22 } = {})
     fid = (fid + 0.618034) % 1;
   };
 
-  const fiberColor = (u) => {
+  // Packed among others, a fiber takes on some of the colour around it (k);
+  // a fly-away keeps its own.
+  const fiberColor = (u, k = 0) => {
     const c = colors[pick(cum, u)].rgb, j = 0.9 + 0.2 * rng();
-    return [Math.min(255, c[0] * j), Math.min(255, c[1] * j), Math.min(255, c[2] * j)];
+    return [0, 1, 2].map((i) => Math.min(255, (c[i] * (1 - k) + avg[i] * k) * j));
   };
 
-  // Dark cores stop light from showing through the plies.
+  // The body of each ply, under the fibers drawn one by one: gaps between
+  // them show more wool, not a hole.
   for (let p = 0; p < n; p++) {
     const th0 = (2 * Math.PI * p) / n;
     for (let i = 0; i < points; i++) {
       const x = -L / 2 + (L * i) / (points - 1), th = th0 + kp * x;
       px[i] = x; py[i] = rp * Math.cos(th); pz[i] = rp * Math.sin(th); ao[i] = 1;
     }
-    emit(points, avg[0] * 0.3, avg[1] * 0.3, avg[2] * 0.3, a * 0.9);
+    emit(points, avg[0] * 0.62, avg[1] * 0.62, avg[2] * 0.62, a * 1.8);
   }
 
   for (let f = 0; f < N; f++) {
     const th0 = (2 * Math.PI * (f % n)) / n;
-    const loose = 1 + fuzz * 0.22 * rng() ** 3;
-    const rho0 = a * Math.sqrt(0.2 + 0.8 * rng()) * loose;
+    const loose = 1 + fuzz * 0.16 * rng() ** 3;
+    // Only fibers near the surface of a ply can be seen, so they all go there.
+    const rho0 = a * (0.84 + 0.16 * Math.sqrt(rng())) * loose;
     const phi0 = rng() * 2 * Math.PI;
     const km = (2 * Math.PI) / (3 + 5 * rng()), pm = rng() * 6.283;
-    const a1 = 0.012 + 0.03 * rng() + fuzz * 0.02, k1 = 6.283 / (0.7 + rng()), p1 = rng() * 6.283;
-    const a2 = 0.012 + 0.03 * rng() + fuzz * 0.02, k2 = 6.283 / (0.7 + rng()), p2 = rng() * 6.283;
-    const c = fiberColor((f + 0.5) / N);
+    const a1 = 0.01 + 0.025 * rng() + fuzz * 0.02, k1 = 6.283 / (1.7 + 1.6 * rng()), p1 = rng() * 6.283;
+    const a2 = 0.01 + 0.025 * rng() + fuzz * 0.02, k2 = 6.283 / (1.7 + 1.6 * rng()), p2 = rng() * 6.283;
+    const c = fiberColor((f + 0.5) / N, 0.2);
+    // Fibers are not combed dead parallel: each winds at its own rate and crosses its neighbours.
+    const ksf = ks * (0.55 + 0.9 * rng());
     for (let i = 0; i < points; i++) {
       const x = -L / 2 + (L * i) / (points - 1);
-      const th = th0 + kp * x, ph = phi0 + ks * x;
-      const rho = Math.min(rho0 * (1 + 0.15 * Math.sin(km * x + pm)), a * 1.25);
+      const th = th0 + kp * x, ph = phi0 + ksf * x;
+      const rho = Math.min(rho0 * (1 + 0.1 * Math.sin(km * x + pm)), a * 1.15);
       const ct = Math.cos(th), st = Math.sin(th);
       const oy = rho * Math.cos(ph), oz = rho * Math.sin(ph);
       px[i] = x;
       py[i] = rp * ct + oy * ct - oz * st + a1 * Math.sin(k1 * x + p1);
       pz[i] = rp * st + oy * st + oz * ct + a2 * Math.sin(k2 * x + p2);
       ao[i] = n > 1
-        ? 0.36 + 0.64 * smoothstep(-0.5, 0.8, (Math.cos(ph) * rho) / a)
+        ? 0.42 + 0.58 * smoothstep(-0.5, 0.8, (Math.cos(ph) * rho) / a)
         : 0.5 + 0.5 * smoothstep(0.45, 1, rho / a);
     }
     emit(points, c[0], c[1], c[2], wf);
@@ -215,10 +221,12 @@ export function buildYarn(spec, { maxFibers = 7000, points = 120, L = 22 } = {})
   // Fly-away fibers leave the surface and form the halo.
   for (let f = 0; f < Nf; f++) {
     const th0 = (2 * Math.PI * Math.floor(rng() * n)) / n;
-    const x0 = (rng() - 0.5) * L, len = 0.6 + 1.6 * rng(), dir = rng() < 0.5 ? -1 : 1;
+    // Most are short fuzz that barely leaves the surface; a few reach far out.
+    const far = rng() < 0.2;
+    const x0 = (rng() - 0.5) * L, len = far ? 0.6 + 1.6 * rng() : 0.3 + 0.9 * rng(), dir = rng() < 0.5 ? -1 : 1;
     const phi0 = n > 1 ? (rng() - 0.5) * 2.4 : rng() * 6.283;
-    const ext = (0.2 + 1.1 * rng() ** 2) * (0.3 + fuzz);
-    const swirl = (rng() - 0.5) * 2;
+    const ext = (far ? 0.2 + 1.1 * rng() ** 2 : 0.03 + 0.14 * rng()) * (0.3 + fuzz);
+    const swirl = (rng() - 0.5) * (far ? 2 : 3.5);
     const a1 = 0.03 + 0.05 * rng(), k1 = 6.283 / (0.5 + rng()), p1 = rng() * 6.283;
     const a2 = 0.03 + 0.05 * rng(), k2 = 6.283 / (0.5 + rng()), p2 = rng() * 6.283;
     const c = fiberColor(rng());
@@ -233,7 +241,7 @@ export function buildYarn(spec, { maxFibers = 7000, points = 120, L = 22 } = {})
       pz[i] = rp * st + oy * st + oz * ct + a2 * cr * Math.sin(k2 * x + p2);
       ao[i] = 1;
     }
-    emit(Pf, c[0], c[1], c[2], wf * 0.85);
+    emit(Pf, c[0], c[1], c[2], wf * 0.6);
   }
 
   const g = new THREE.BufferGeometry();

@@ -254,7 +254,7 @@ function init3d() {
   yarnMesh = new THREE.Mesh(new THREE.BufferGeometry(), yarnMaterial());
   yarnMesh.frustumCulled = false;
   views.yarn.scene.add(yarnMesh, yarnGround('#ece7df'));
-  views.yarn.setFrame(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0.25, 0.22, 1), 0.1, 4.6);
+  views.yarn.setFrame(new THREE.Vector3(0, -0.2, 0), new THREE.Vector3(0.25, 0.22, 1), 0.1, 6.6);
 
   ball = new Ball(views.ball, colorTex, bumpTex, { small });
   swatch = new Swatch(views.swatch, colorTex, bumpTex, { small });
