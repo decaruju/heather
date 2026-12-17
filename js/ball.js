@@ -5,7 +5,7 @@ import { LT, mulberry32, clamp, pick, smoothstep, fiberStats } from './config.js
 import { studio, tableMaterial, plyRelief, fuzzShells } from './lighting.js';
 import { hairMesh, hairGeometry } from './hairs.js';
 
-const BANDS = 24, PITCH = 2.12;
+const BANDS = 18, PITCH = 2.12;
 const TAPC = [0, 1, 0.5, -0.5, -1, -0.5, 0.5], TAPS = [0, 0, 0.866, 0.866, 0, -0.866, -0.866];
 
 // Units: yarn radius = 1. Rb is the radius of the ball.
@@ -13,7 +13,7 @@ const TAPC = [0, 1, 0.5, -0.5, -1, -0.5, 0.5], TAPS = [0, 0, 0.866, 0.866, 0, -0
 // strand rests on the ones wound before it instead of passing through them.
 function buildBall(Rb, radial, SEG) {
   const rng = mulberry32(31);
-  const perBand = Math.max(4, Math.round((0.36 * Rb) / PITCH));
+  const perBand = Math.max(4, Math.round((0.56 * Rb) / PITCH));
   const Rc = Rb - 8;
   // Height map on the six faces of a cube: cells of even size, no poles.
   // A cell is about one yarn radius wide everywhere (the faces are warped to even them out).
@@ -290,7 +290,7 @@ export function buildBundle(g, count, spec, ply, radial, { R = 1, light = [0, 0,
     const patch = hash(Math.floor(u0 * 2.63) * 12.99 + Math.floor(v0 * 3) * 78.23 + 3.1);
     // A tuft is mostly fibers of one colour, the more so the patchier the blend.
     if (lone || rng() > 0.15 + 0.55 * spec.patch) tuftCol = pick(spec.cum, clamp((1 - 0.9 * spec.patch) * rng() + 0.9 * spec.patch * patch + (rng() - 0.5) * 0.5 * spec.patch, 0, 0.9999));
-    const rgb = spec.colors[tuftCol].rgb.map((v, k) => v * 0.68 + spec.avg[k] * 0.32);   // fibers pick up colour from their neighbours
+    const rgb = spec.colors[tuftCol].rgb.map((v, k) => v * 0.78 + spec.avg[k] * 0.22);   // fibers pick up colour from their neighbours
     c.setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, THREE.SRGBColorSpace).multiplyScalar((0.4 + 1.2 * rng()) * tuftLit * (O && !flat ? O[a3] : 1));
     let px = 0, py = 0, pz = 0, shade = 0;
     for (let s = 0; s <= K; s++) {
@@ -325,13 +325,13 @@ export class Ball {
     this.small = small;
     const s = view.scene;
     studio(s, { target: new THREE.Vector3(), reach: 7, box: 2.3, normalBias: 0.004, bias: -0.0008, mapSize: small ? 2048 : 4096,
-      keyDir: [-0.5, 0.75, 0.45], fillDir: [0.8, 0.25, 0.55], rimDir: [0.1, 0.5, -0.85], key: 3.05, sky: 1.95, soft: 3, shade: 0.72 });
+      keyDir: [-0.5, 0.75, 0.45], fillDir: [0.8, 0.25, 0.55], rimDir: [0.1, 0.5, -0.85], key: 4.3, sky: 2.85, soft: 3, shade: 0.72 });
 
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), tableMaterial(40));
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -1;
     ground.receiveShadow = true;
-    ground.material.color.setScalar(0.58);   // the ball is lit brighter than the other views; keep the table the same tone
+    ground.material.color.setScalar(0.44);   // the ball is lit brighter than the other views; keep the table the same tone
     s.add(ground);
 
     this.material = new THREE.MeshPhysicalMaterial({ map: yarnTex, bumpMap: bumpTex, bumpScale: 0.4, roughness: 1, vertexColors: true, sheen: 0.4, sheenRoughness: 0.85 });

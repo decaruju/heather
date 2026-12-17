@@ -148,11 +148,11 @@ function makeLens(strength) {
         // A close-up photograph has more contrast than the eye sees: deepen the
         // shadows and lift the lights, the more so the closer the camera is.
         vec3 tone = pow(max(sum / wsum, 0.0), vec3(1.0 / 2.2));
-        float lum = max(dot(tone, vec3(0.3, 0.59, 0.11)), 1e-4), pivot = 0.28, k = 1.0 + uContrast;
+        float lum = max(dot(tone, vec3(0.3, 0.59, 0.11)), 1e-4), pivot = 0.37, k = 1.0 + uContrast;
         // Brighter than white stays as it is (a power of a negative number is undefined).
         float bent = lum < pivot ? pivot * pow(lum / pivot, k) : lum < 1.0 ? 1.0 - (1.0 - pivot) * pow((1.0 - lum) / (1.0 - pivot), k) : lum;
         tone = tone * bent / lum;
-        tone = clamp(mix(vec3(bent), tone, 1.0 + 0.04 * uContrast), 0.0, 1.0);
+        tone = clamp(mix(vec3(bent), tone, 1.0 + 0.13 * uContrast), 0.0, 1.0);
         gl_FragColor = vec4(pow(tone, vec3(2.2)), 1.0);
         #include <colorspace_fragment>
       }`,
