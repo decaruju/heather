@@ -144,7 +144,7 @@ export function plyRelief(material, radius) {
           float near = uPatch * clamp(1.0 - fwidth(vPlyUv.y) * 14.0, 0.3, 1.0);
           diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.92 + 0.16 * pn), tint, clamp(sat * 1.6, 0.0, 1.0)), near);
           float ridge = plyRidge(vPlyUv, uPly);
-          diffuseColor.rgb *= 1.0 - 0.7 * uPly.w / 0.36 * (1.0 - smoothstep(0.0, 0.5, ridge));
+          diffuseColor.rgb *= 1.0 - 0.82 * uPly.w / 0.36 * (1.0 - smoothstep(0.0, 0.58, ridge));
           // The surface is a tangle: fibers of the blend lie across the strand
           // every which way, each in its own colour.
           #ifdef USE_MAP
