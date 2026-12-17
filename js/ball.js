@@ -192,7 +192,7 @@ function buildBall(Rb, radial, SEG) {
       bury += clamp(depth / 3, 0, 1);
     }
     const facing = nor[v] * ox + nor[v + 1] * oy + nor[v + 2] * oz;
-    occ[v] = occ[v + 1] = occ[v + 2] = (0.3 + 0.7 * smoothstep(-0.7, 0.8, facing)) * (1 - 0.78 * bury / 7);
+    occ[v] = occ[v + 1] = occ[v + 2] = (0.42 + 0.58 * smoothstep(-0.7, 0.8, facing)) * (1 - 0.4 * bury / 7);
   }
   geo.setAttribute('color', new THREE.BufferAttribute(occ, 3));
   // Height of the finished surface in a given direction, for placing stray fibers.
@@ -254,7 +254,7 @@ export function buildBundle(g, count, spec, ply, radial, { R = 1, light = [0, 0,
   const c = new THREE.Color(), pt = [0, 0, 0];
   let w = 0;
   // Fibers come in tufts: a handful that lie side by side and lift together.
-  let tuft = 0, tuftI = 0, tuftDir = 0, tuftAmp = 0, tuftPh = 0, tuftCol = 0;
+  let tuft = 0, tuftI = 0, tuftDir = 0, tuftAmp = 0, tuftPh = 0, tuftCol = 0, tuftLit = 1;
   for (let f = 0; f < count; f++) {
     let i = -1;
     if (tuft > 0) {
@@ -269,7 +269,7 @@ export function buildBundle(g, count, spec, ply, radial, { R = 1, light = [0, 0,
       i = -1;
     }
     if (i < 0) continue;
-    if (lone) { tuft = 4 + Math.floor(rng() * 12); tuftI = i; tuftDir = (rng() - 0.5) * (rng() < 0.15 ? 1.8 : 0.5); tuftAmp = rng() < 0.3 ? 0.1 + 0.4 * rng() * spec.fuzz : 0.03 * rng(); tuftPh = rng() * 6.28; }
+    if (lone) { tuft = 4 + Math.floor(rng() * 12); tuftI = i; tuftDir = (rng() - 0.5) * (rng() < 0.15 ? 1.8 : 0.5); tuftAmp = rng() < 0.3 ? 0.1 + 0.4 * rng() * spec.fuzz : 0.03 * rng(); tuftPh = rng() * 6.28; tuftLit = 0.68 + 0.6 * rng(); }
     const a3 = i * 3, nx = N[a3], ny = N[a3 + 1], nz = N[a3 + 2];
     let ax = A[a3] / 127, ay = A[a3 + 1] / 127, az = A[a3 + 2] / 127;
     const al = Math.hypot(ax, ay, az) || 1; ax /= al; ay /= al; az /= al;
@@ -290,8 +290,8 @@ export function buildBundle(g, count, spec, ply, radial, { R = 1, light = [0, 0,
     const patch = hash(Math.floor(u0 * 2.63) * 12.99 + Math.floor(v0 * 3) * 78.23 + 3.1);
     // A tuft is mostly fibers of one colour, the more so the patchier the blend.
     if (lone || rng() > 0.15 + 0.55 * spec.patch) tuftCol = pick(spec.cum, clamp((1 - 0.9 * spec.patch) * rng() + 0.9 * spec.patch * patch + (rng() - 0.5) * 0.5 * spec.patch, 0, 0.9999));
-    const rgb = spec.colors[tuftCol].rgb;
-    c.setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, THREE.SRGBColorSpace).multiplyScalar((0.7 + 0.75 * rng()) * (O && !flat ? O[a3] : 1));
+    const rgb = spec.colors[tuftCol].rgb.map((v, k) => v * 0.68 + spec.avg[k] * 0.32);   // fibers pick up colour from their neighbours
+    c.setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, THREE.SRGBColorSpace).multiplyScalar((0.4 + 1.2 * rng()) * tuftLit * (O && !flat ? O[a3] : 1));
     let px = 0, py = 0, pz = 0, shade = 0;
     for (let s = 0; s <= K; s++) {
       const tau = (s - K / 2) * step, a = tau * ct, phi = tau * st + crimp * Math.sin(s * cf + ph);
@@ -325,13 +325,13 @@ export class Ball {
     this.small = small;
     const s = view.scene;
     studio(s, { target: new THREE.Vector3(), reach: 7, box: 2.3, normalBias: 0.004, bias: -0.0008, mapSize: small ? 2048 : 4096,
-      keyDir: [-0.5, 0.75, 0.45], fillDir: [0.8, 0.25, 0.55], rimDir: [0.1, 0.5, -0.85], key: 7.4, sky: 3.5, soft: 3, shade: 0.96 });
+      keyDir: [-0.5, 0.75, 0.45], fillDir: [0.8, 0.25, 0.55], rimDir: [0.1, 0.5, -0.85], key: 3.2, sky: 2.05, soft: 3, shade: 0.72 });
 
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), tableMaterial(40));
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -1;
     ground.receiveShadow = true;
-    ground.material.color.setScalar(0.28);   // the ball is lit brighter than the other views; keep the table the same tone
+    ground.material.color.setScalar(0.58);   // the ball is lit brighter than the other views; keep the table the same tone
     s.add(ground);
 
     this.material = new THREE.MeshPhysicalMaterial({ map: yarnTex, bumpMap: bumpTex, bumpScale: 0.4, roughness: 1, vertexColors: true, sheen: 0.4, sheenRoughness: 0.85 });
@@ -370,7 +370,7 @@ export class Ball {
         const qx = x + (L[0] / ll) * t, qy = y + (L[1] / ll) * t, qz = z + (L[2] / ll) * t, len = Math.hypot(qx, qy, qz);
         if (len < ball.surface(qx / len, qy / len, qz / len) - 0.45) hit++;
       }
-      return 1 - 0.88 * Math.min(1, hit / 2);
+      return 1 - 0.9 * Math.min(1, hit / 2);
     };
     return buildBundle(ball.geo, 80000, spec, this.relief.uniform.value, 16, { light: L, seen: (i) => O[i * 3] > 0.5, shadow });
   }
