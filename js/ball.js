@@ -290,7 +290,7 @@ export function buildBundle(g, count, spec, ply, radial, { R = 1, light = [0, 0,
     const patch = hash(Math.floor(u0 * 2.63) * 12.99 + Math.floor(v0 * 3) * 78.23 + 3.1);
     // A tuft is mostly fibers of one colour, the more so the patchier the blend.
     if (lone || rng() > 0.15 + 0.55 * spec.patch) tuftCol = pick(spec.cum, clamp((1 - 0.9 * spec.patch) * rng() + 0.9 * spec.patch * patch + (rng() - 0.5) * 0.5 * spec.patch, 0, 0.9999));
-    const rgb = spec.colors[tuftCol].rgb.map((v, k) => v * 0.56 + spec.avg[k] * 0.44);   // fibers pick up colour from their neighbours
+    const rgb = spec.colors[tuftCol].rgb.map((v, k) => v * 0.5 + spec.avg[k] * 0.5);   // fibers pick up colour from their neighbours
     c.setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, THREE.SRGBColorSpace).multiplyScalar((0.4 + 1.2 * rng()) * tuftLit * (O && !flat ? O[a3] : 1));
     let px = 0, py = 0, pz = 0, shade = 0;
     for (let s = 0; s <= K; s++) {
@@ -372,7 +372,7 @@ export class Ball {
       }
       return 1 - 0.9 * Math.min(1, hit / 2);
     };
-    return buildBundle(ball.geo, 80000, spec, this.relief.uniform.value, 16, { light: L, seen: (i) => O[i * 3] > 0.5, shadow });
+    return buildBundle(ball.geo, 96000, spec, this.relief.uniform.value, 16, { light: L, seen: (i) => O[i * 3] > 0.5, shadow });
   }
 
   update(spec) {
@@ -396,7 +396,7 @@ export class Ball {
     this.hairs.material.uniforms.uWidth.value = (fiberStats(spec).wf * 1.3) / this.ball.top;
     this.hairs.geometry.dispose();
     this.hairs.geometry = buildHairs(this.ball, Math.round(spec.fuzz * (this.small ? 12000 : 48000)), spec);
-    this.bundle.material.uniforms.uWidth.value = (fiberStats(spec).wf * 2.1) / this.ball.top;
+    this.bundle.material.uniforms.uWidth.value = (fiberStats(spec).wf * 1.75) / this.ball.top;
     this.bundle.geometry.dispose();
     this.bundle.geometry = this.fine ? this.fibers(spec) : new THREE.BufferGeometry();
     this.material.sheen = 0.08 + 0.3 * spec.fuzz;
