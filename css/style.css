@@ -69,9 +69,12 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 0; }
 .seg.wrap button { border: 0; background: var(--paper); font-size: 13px; }
 .seg.wrap button[aria-pressed=true] { background: var(--ink); }
 
-.stage { position: relative; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 36fr 64fr; gap: 12px; padding: 12px; min-width: 0; min-height: 0; }
+.stage { position: relative; display: grid; grid-template-columns: repeat(12, 1fr); grid-template-rows: 38fr 62fr; gap: 12px; padding: 12px; min-width: 0; min-height: 0; }
 .view { position: relative; margin: 0; border-radius: 12px; overflow: hidden; background: var(--card); min-width: 0; min-height: 0; }
-.view[data-view=yarn] { grid-column: 1 / -1; }
+.view[data-view=yarn] { grid-column: span 8; }
+.view[data-view=ball] { grid-column: span 4; }
+.view[data-view=swatch] { grid-column: span 5; }
+.view[data-view=sweater] { grid-column: span 7; }
 .view .canvas { position: absolute; inset: 0; }
 .view canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
 .view canvas:active { cursor: grabbing; }
@@ -85,7 +88,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 0; }
 
 .stage.solo { grid-template-columns: 1fr; grid-template-rows: 1fr; }
 .stage.solo .view { display: none; }
-.stage.solo .view.on { display: block; grid-column: 1; }
+.stage.solo .view.on { display: block; grid-column: 1; grid-row: 1; }
 
 .error { position: absolute; inset: 12px; margin: 0; display: grid; place-items: center; text-align: center; padding: 24px; background: var(--card); border-radius: 12px; }
 .error[hidden] { display: none; }

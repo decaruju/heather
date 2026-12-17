@@ -58,7 +58,7 @@ export function yarnMaterial() {
   });
 }
 
-export function buildYarn(spec, { maxFibers = 3000, points = 144, L = 22 } = {}) {
+export function buildYarn(spec, { maxFibers = 7000, points = 120, L = 22 } = {}) {
   const rng = mulberry32(11);
   const { n, tau, fuzz, colors, cum, avg } = spec;
   const { a, rp } = plyGeom(n);
@@ -66,7 +66,7 @@ export function buildYarn(spec, { maxFibers = 3000, points = 144, L = 22 } = {})
   const { ply: Pp, single: Ps } = pitches(tau);
   const kp = n > 1 ? (2 * Math.PI) / Pp : 0;
   const ks = n > 1 ? -1.3 * kp : (2 * Math.PI) / Ps;
-  const Nf = Math.round(fuzz * N * 0.12), Pf = 28;
+  const Nf = Math.round(fuzz * N * 0.07), Pf = 28;
 
   const totalPts = (N + n) * points + Nf * Pf;
   const pos = new Float32Array(totalPts * 6);
@@ -164,7 +164,7 @@ export function buildYarn(spec, { maxFibers = 3000, points = 144, L = 22 } = {})
       pz[i] = rp * st + oy * st + oz * ct + a2 * cr * Math.sin(k2 * x + p2);
       ao[i] = 1;
     }
-    emit(Pf, c[0], c[1], c[2], wf * 0.6);
+    emit(Pf, c[0], c[1], c[2], wf * 0.85);
   }
 
   const g = new THREE.BufferGeometry();

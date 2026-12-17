@@ -20,7 +20,7 @@ export function paintYarn(spec, colorCanvas, bumpCanvas) {
   btx.fillRect(0, 0, TW, TH);
 
   const { wf } = fiberStats(spec);
-  const lw = Math.max(1.5, wf * pxV * 1.4);
+  const lw = Math.max(1.1, wf * pxV * 1.4);
   ctx.lineCap = btx.lineCap = 'round';
   ctx.lineJoin = btx.lineJoin = 'round';
   ctx.lineWidth = btx.lineWidth = lw;
@@ -53,29 +53,32 @@ export function paintYarn(spec, colorCanvas, bumpCanvas) {
 
   // Fibers of one colour cling together in tufts: each patch of the surface leans
   // towards one colour of the recipe. This keeps the heather flecked from a distance.
-  const CU = 16, CV = 3, lean = new Uint8Array(CU * CV);
+  const CU = 28, CV = 5, lean = new Uint8Array(CU * CV);
   for (let i = 0; i < lean.length; i++) lean[i] = pick(cum, rng());
   const fiberStyle = (x = -1, y = 0) => {
     let ci = pick(cum, rng());
-    if (x >= 0 && rng() < 0.5) {
+    if (x >= 0 && rng() < 0.3) {
       const cu = Math.floor((x / TW) * CU) % CU, cv = (((Math.floor((y / TH) * CV) % CV) + CV) % CV);
       ci = lean[cv * CU + cu];
     }
-    const c = colors[ci].rgb;
+    // In the body of the yarn the fibers sit packed between others, which mutes
+    // each one towards the blend. Stray fibers on top (x < 0) keep their own colour.
+    const c = colors[ci].rgb, k = x >= 0 ? 0.22 : 0;
     const j = 0.9 + 0.2 * rng();
-    return `rgb(${Math.min(255, c[0] * j) | 0},${Math.min(255, c[1] * j) | 0},${Math.min(255, c[2] * j) | 0})`;
+    const ch = (i) => Math.min(255, (c[i] * (1 - k) + avg[i] * k) * j) | 0;
+    return `rgb(${ch(0)},${ch(1)},${ch(2)})`;
   };
   const grayStyle = () => { const g = (110 + rng() * 145) | 0; return `rgb(${g},${g},${g})`; };
 
   const { ply: Pp, single: Ps } = pitches(tau);
   let m = 0;
   // A wide pass of fiber bundles first, single fibers over it.
-  const passes = [{ every: 14, width: 4.5, alpha: 0.9 }, { every: 1, width: 1, alpha: 0.75 }];
+  const passes = [{ every: 20, width: 6, alpha: 0.9 }, { every: 1, width: 1, alpha: 0.75 }];
   if (n > 1) {
     // Plies show as diagonal bands. A fiber crosses its band from one groove to the other.
     m = Math.max(1, Math.round((n * LT) / Pp));
     const dx = ((LT * n) / m) / (n * 1.3);
-    const count = Math.min(30000, Math.round((3.5 * TW * TH) / (dx * pxU * 0.75 * lw)));
+    const count = Math.min(45000, Math.round((3 * TW * TH) / (dx * pxU * 0.75 * lw)));
     const SEG = 10;
     const pts = new Float32Array((SEG + 1) * 2);
     for (const pass of passes) for (let f = 0; f < count; f += pass.every) {
@@ -96,7 +99,7 @@ export function paintYarn(spec, colorCanvas, bumpCanvas) {
     const LUT = 1024, shade = new Float32Array(LUT), prof = new Float32Array(LUT);
     for (let i = 0; i < LUT; i++) {
       const sn = Math.sin((Math.PI * (i + 0.5)) / LUT);
-      shade[i] = 0.5 + 0.5 * Math.pow(sn, 0.7);
+      shade[i] = 0.6 + 0.4 * Math.pow(sn, 0.7);
       prof[i] = Math.pow(sn, 0.55);
     }
     const img = ctx.getImageData(0, 0, TW, TH), d = img.data;
@@ -117,7 +120,7 @@ export function paintYarn(spec, colorCanvas, bumpCanvas) {
   } else {
     // Singles: fibers wind around the yarn in one direction.
     const mf = Math.max(1, Math.round(LT / Ps));
-    const count = Math.min(30000, Math.round((3.5 * TW * TH) / (3.5 * pxU * lw)));
+    const count = Math.min(45000, Math.round((3 * TW * TH) / (3.5 * pxU * lw)));
     const pts = new Float32Array(8);
     for (const pass of passes) for (let f = 0; f < count; f += pass.every) {
       ctx.lineWidth = btx.lineWidth = lw * pass.width;
@@ -133,20 +136,20 @@ export function paintYarn(spec, colorCanvas, bumpCanvas) {
   ctx.lineWidth = btx.lineWidth = lw;
 
   // Loose surface fibers lie over the structure and soften it.
-  const loose = Math.round(fuzz * 2200);
-  ctx.lineWidth = btx.lineWidth = Math.max(1, lw * 0.6);
+  const loose = Math.round(fuzz * 5000);
+  ctx.lineWidth = btx.lineWidth = Math.max(1, lw * 0.55);
   const pts = new Float32Array(10);
   for (let f = 0; f < loose; f++) {
     const x0 = rng() * TW, y0 = rng() * TH;
     const ang = (rng() - 0.5) * 1.7, len = 0.3 + 1.1 * rng();
     const ex = Math.cos(ang) * len * pxU, ey = Math.sin(ang) * len * pxV;
-    const bend = (rng() - 0.5) * 0.5;
+    const bend = (rng() - 0.5) * 0.9;
     for (let k = 0; k < 5; k++) {
       const s = k / 4, off = Math.sin(Math.PI * s) * bend;
       pts[k * 2] = x0 + ex * s - ey * off;
       pts[k * 2 + 1] = y0 + ey * s + ex * off * (pxV / pxU);
     }
-    stroke(pts, fiberStyle(), '#e0e0e0', 0.3 + 0.3 * rng());
+    stroke(pts, fiberStyle(), '#e0e0e0', 0.35 + 0.35 * rng());
   }
   ctx.globalAlpha = btx.globalAlpha = 1;
 }

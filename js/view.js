@@ -25,7 +25,8 @@ export class View {
   }
 
   // Keeps a box of w x h (world units, facing the camera) inside the viewport.
-  setFrame(target, dir, w, h) {
+  setFrame(target, dir, w, h, limits = null) {
+    if (limits) Object.assign(this.controls, limits);
     this.frame = { target: target.clone(), dir: dir.clone().normalize(), w, h };
     this.applyFrame();
   }

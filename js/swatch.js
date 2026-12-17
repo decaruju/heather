@@ -15,7 +15,8 @@ export class Swatch {
     Object.assign(key.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, near: 1, far: 40 });
     key.shadow.bias = -0.0004;
     key.shadow.normalBias = 0.012;
-    key.shadow.radius = 3;
+    key.shadow.radius = 4;
+    key.shadow.intensity = 0.7;
     s.add(key);
 
     this.table = new THREE.Mesh(
@@ -38,7 +39,8 @@ export class Swatch {
     );
     this.mesh.add(this.hairs);
     this.gauge = 0;
-    view.setFrame(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, -0.16, 1), 11.6, 11.6);
+    view.setFrame(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, -0.16, 1), 11.6, 11.6,
+      { minAzimuthAngle: -1.3, maxAzimuthAngle: 1.3, minPolarAngle: 0.3, maxPolarAngle: 2.85 });
   }
 
   update(spec) {

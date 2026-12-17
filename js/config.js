@@ -47,12 +47,12 @@ export function pitches(tau) {
 }
 
 // Number of fibers drawn in the close-up and their width in yarn radii.
-// A real wool fiber is about 0.03 mm. The count is kept between 1600 and maxF,
+// A real wool fiber is about 0.03 mm. The count is kept between 5000 and maxF,
 // so fibers are drawn a little wider than life in thick yarns.
-export function fiberStats(spec, maxF = 3000) {
+export function fiberStats(spec, maxF = 7000) {
   const { a } = plyGeom(spec.n);
-  const N = Math.round(clamp(0.5 * (spec.weight.dia / 0.03) ** 2, Math.min(1600, maxF), maxF));
-  const wf = 2 * a * Math.sqrt((0.56 * spec.n) / N) * 1.15;
+  const N = Math.round(clamp(0.5 * (spec.weight.dia / 0.03) ** 2, Math.min(5000, maxF), maxF));
+  const wf = 2 * a * Math.sqrt((0.56 * spec.n) / N);
   return { N, wf };
 }
 

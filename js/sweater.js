@@ -1,11 +1,11 @@
-// A raglan pullover. Real stitch geometry is rendered once into a tiling fabric
-// texture (colour + normals), which then dresses a procedural 3D garment.
+// A raglan pullover, laid flat. Real stitch geometry is rendered once into a tiling
+// fabric texture (colour + normals), which then dresses the garment.
 import * as THREE from 'three';
-import { LT, ROW_RATIO, YARN_R, smooth, lerp } from './config.js';
+import { LT, ROW_RATIO, YARN_R, smooth, lerp, clamp } from './config.js';
 import { buildKnit } from './knit.js';
 
 const TILE_COLS = 12, TILE_ROWS = 16;
-const RIB_BODY = 6, RIB_CUFF = 6, RIB_NECK = 3;
+const RIB_BODY = 6, RIB_CUFF = 6, RIB_NECK = 2.6;
 
 const BAKE_VERT = /* glsl */ `
 varying vec2 vUv; varying float vZ; varying vec3 vN;
@@ -21,41 +21,61 @@ void main() {
   gl_FragColor = vec4(c * ao, 1.0);
 }`;
 
-// Builds tube panels from rings. Each strip is one knitted panel: its texture
-// columns stay straight and are cut off at the seams, as shaping does in a real garment.
-function panels(rings, strips, seg, wrinkle) {
+// ---- The garment, laid flat, in centimetres. x across, y up the body, z off the table.
+// Top-down raglan: the body columns run straight up and are cut by the raglan lines;
+// the sleeve columns run along the sleeve and are cut by the same lines.
+const Y_ARM = 38, HALF_CHEST = 25, FRONT_DROP = 5.5, BACK_DROP = 1.2;
+const NB = [8.5, 62], NF = [7.5, 59];            // back and front neck points
+const SLEEVE = 68, SLEEVE_END = 10, CUFF_W = 9.2;
+const A = (68 * Math.PI) / 180;
+const D = [Math.sin(A), -Math.cos(A)];           // along the sleeve fold
+const Q = [D[1], -D[0]];                         // across the sleeve, towards the underarm
+const toSleeve = (x, y) => [(x - NB[0]) * D[0] + (y - NB[1]) * D[1], (x - NB[0]) * Q[0] + (y - NB[1]) * Q[1]];
+const [L_NF, Q_NF] = toSleeve(NF[0], NF[1]);
+const [L_ARM, Q_ARM] = toSleeve(HALF_CHEST, Y_ARM);
+const L_CUFF = SLEEVE - RIB_CUFF;
+const sleeveWidth = (l) => (l <= L_ARM
+  ? lerp(Q_NF, Q_ARM, clamp((l - L_NF) / (L_ARM - L_NF), 0, 1))
+  : l <= L_CUFF ? lerp(Q_ARM, SLEEVE_END, (l - L_ARM) / (L_CUFF - L_ARM)) : CUFF_W);
+const sleevePoint = (l, b) => { const w = sleeveWidth(l) * b; return [NB[0] + l * D[0] + w * Q[0], NB[1] + l * D[1] + w * Q[1]]; };
+const sideX = (y) => lerp(23.4, HALF_CHEST, smooth((y - RIB_BODY) / 8));
+const halfWidth = (y, neck) => (y <= Y_ARM ? sideX(y) : lerp(HALF_CHEST, neck[0], (y - Y_ARM) / (neck[1] - Y_ARM)));
+
+function segDist(px, py, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay;
+  const t = clamp(((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy), 0, 1);
+  return Math.hypot(px - ax - t * dx, py - ay - t * dy);
+}
+const FOLD_END = sleevePoint(SLEEVE, 0), SEAM_END = sleevePoint(SLEEVE, 1);
+
+// Height of the top layer above the table: the garment is flat at its folded
+// edges and fuller in the middle, with a shallow groove along each raglan line.
+function height(x, y) {
+  x = Math.abs(x);
+  const d = Math.min(
+    segDist(x, y, 23.4, 0, 23.4, RIB_BODY), segDist(x, y, 23.4, RIB_BODY, HALF_CHEST, 14),
+    segDist(x, y, HALF_CHEST, 14, HALF_CHEST, Y_ARM),
+    segDist(x, y, NB[0], NB[1], FOLD_END[0], FOLD_END[1]),
+    segDist(x, y, HALF_CHEST, Y_ARM, SEAM_END[0], SEAM_END[1]));
+  const e = 1 - clamp(d / 4.5, 0, 1), prof = Math.sqrt(1 - e * e);
+  const wr = 0.1 * Math.sin(x * 0.33 + y * 0.21 + 1) * Math.sin(y * 0.27 - x * 0.12) + 0.05 * Math.sin(x * 0.9 + y * 0.7);
+  const dr = segDist(x, y, HALF_CHEST, Y_ARM, NF[0], NF[1]);
+  return 0.3 + (1.6 + wr) * prof - 0.42 * Math.exp(-(dr * dr) / 0.35) * prof;
+}
+
+// A grid of nu x nv quads; fn(s, t) returns [x, y, z, u, v].
+function grid(nu, nv, fn) {
   const pos = [], uv = [], idx = [];
-  const p = new THREE.Vector3(), rad = new THREE.Vector3();
-  for (const st of strips) {
-    const base = pos.length / 3, start = idx.length;
-    for (const R of rings) {
-      const pts = [], cum = [0];
-      for (let k = 0; k <= seg; k++) {
-        const phi = st[0] + ((st[1] - st[0]) * k) / seg;
-        rad.copy(R.ex).multiplyScalar(R.rx * Math.cos(phi)).addScaledVector(R.ez, R.rz * Math.sin(phi));
-        p.copy(R.c).add(rad);
-        const wv = wrinkle * (
-          Math.sin(p.x * 0.31 + p.y * 0.17 + 1.3) * Math.sin(p.y * 0.23 - p.z * 0.4 + 0.5)
-          + 0.5 * Math.sin(p.x * 0.8 + p.z * 0.6 + p.y * 0.45));
-        p.addScaledVector(rad.normalize(), wv);
-        pts.push(p.x, p.y, p.z);
-        if (k) cum.push(cum[k - 1] + Math.hypot(p.x - pts[k * 3 - 3], p.y - pts[k * 3 - 2], p.z - pts[k * 3 - 1]));
-      }
-      const mid = cum[seg / 2];
-      for (let k = 0; k <= seg; k++) { pos.push(pts[k * 3], pts[k * 3 + 1], pts[k * 3 + 2]); uv.push(cum[k] - mid, R.v); }
-    }
-    for (let ri = 0; ri < rings.length - 1; ri++) {
-      for (let k = 0; k < seg; k++) {
-        const a = base + ri * (seg + 1) + k, b = a + 1, c = a + seg + 1, d = c + 1;
-        idx.push(a, c, b, b, c, d);
-      }
-    }
-    // Make the outside the front face.
-    const [a, c, b] = [idx[start], idx[start + 1], idx[start + 2]].map((i) => new THREE.Vector3(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]));
-    const nrm = c.clone().sub(a).cross(b.clone().sub(a));
-    if (nrm.dot(a.clone().sub(rings[0].c)) < 0) {
-      for (let i = start; i < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; }
-    }
+  for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
+    const p = fn(i / nu, j / nv);
+    pos.push(p[0], p[1], p[2]); uv.push(p[3], p[4]);
+  }
+  const W = nu + 1;
+  const ax = pos[3] - pos[0], ay = pos[4] - pos[1], bx = pos[W * 3] - pos[0], by = pos[W * 3 + 1] - pos[1];
+  const up = ax * by - ay * bx > 0;
+  for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
+    const a = j * W + i, b = a + 1, c = a + W, d = c + 1;
+    if (up) idx.push(a, b, c, b, d, c); else idx.push(a, c, b, b, c, d);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -65,49 +85,44 @@ function panels(rings, strips, seg, wrinkle) {
   return g;
 }
 
-const X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
-const BODY_STRIPS = [[0, Math.PI], [Math.PI, 2 * Math.PI]];       // front and back
-const SLEEVE_STRIPS = [[Math.PI, 3 * Math.PI]];                   // seam under the arm
-
-function torsoRing(y, v) {
-  const HEM = RIB_BODY, ARM = 41, NECK = 61.5, TOP = NECK + RIB_NECK;
-  let rx, rz, tilt = 0;
-  if (y <= HEM) { rx = 21.4; rz = 10.8; }
-  else if (y <= ARM) { const t = smooth((y - HEM) / 5); rx = lerp(21.4, 23, t); rz = lerp(10.8, 12, t); }
-  else if (y <= NECK) {
-    const t = (y - ARM) / (NECK - ARM);
-    rx = lerp(23, 9.8, Math.pow(t, 1.1)); rz = lerp(12, 8.6, smooth(t)); tilt = -0.26 * t * t;
-  } else { const t = (y - NECK) / (TOP - NECK); rx = lerp(9.8, 9.1, t); rz = lerp(8.6, 8.1, t); tilt = -0.26; }
-  return { c: new THREE.Vector3(0, y, 0), ex: X, ez: new THREE.Vector3(0, tilt, 1).normalize(), rx, rz, v };
+// Front or back body panel between y0 and the neckline (or y1).
+function bodyPanel(y0, y1, neck, drop, z) {
+  const top = (s) => (y1 !== null ? y1 : neck[1] - drop * (1 - s * s));
+  return grid(56, y1 !== null ? 8 : 64, (i, t) => {
+    const s = i * 2 - 1, y = lerp(y0, top(s), t), x = s * halfWidth(y, neck);
+    return [x, y, z === null ? height(x, y) : z, x, y];
+  });
 }
 
-function torso(y0, y1, step, wrinkle) {
-  const rings = [];
-  let v = y0, prev = null;
-  const n = Math.round((y1 - y0) / step);
-  for (let i = 0; i <= n; i++) {
-    const R = torsoRing(y0 + ((y1 - y0) * i) / n, 0);
-    if (prev) v += Math.hypot(R.c.y - prev.c.y, R.rz - prev.rz);
-    R.v = v; prev = R; rings.push(R);
-  }
-  return panels(rings, BODY_STRIPS, 48, wrinkle);
+function sleevePanel(sx, l0, l1, nl) {
+  return grid(nl, 20, (i, b) => {
+    const l = lerp(l0, l1, i), [x, y] = sleevePoint(l, b);
+    return [sx * x, y, height(x, y), sx * sleeveWidth(l) * b, -l];
+  });
 }
 
-function sleeve(sx, l0, l1, step, wrinkle) {
-  const P0 = new THREE.Vector3(sx * 7.6, 59.2, 0);
-  const dir = new THREE.Vector3(sx * 0.7, -0.71, 0.03).normalize();
-  const ex = new THREE.Vector3(sx * 0.71, 0.7, 0).normalize();
-  const CUFF = 69 - RIB_CUFF, rings = [];
-  const n = Math.round((l1 - l0) / step);
-  for (let i = 0; i <= n; i++) {
-    const l = l0 + ((l1 - l0) * i) / n;
-    let ru, rz;
-    if (l < 24) { const t = smooth(l / 24); ru = lerp(0.4, 7, t); rz = lerp(4.5, 7.6, t); }
-    else if (l < CUFF) { const t = (l - 24) / (CUFF - 24); ru = lerp(7, 4.4, t); rz = lerp(7.6, 4.4, t); }
-    else { ru = rz = 3.9; }
-    rings.push({ c: P0.clone().addScaledVector(dir, l), ex, ez: Z, rx: ru, rz, v: -l });
-  }
-  return panels(rings, SLEEVE_STRIPS, 40, wrinkle);
+// Rib band along the neckline, 2.6 cm deep, turned towards the middle of the neck.
+function collar(points, z) {
+  let len = 0;
+  const cum = points.map((p, i) => (i ? (len += Math.hypot(p[0] - points[i - 1][0], p[1] - points[i - 1][1])) : 0));
+  return grid(points.length - 1, 3, (i, t) => {
+    const k = Math.round(i * (points.length - 1)), p = points[k];
+    let nx = -p[0], ny = 58.5 - p[1];
+    const nl = Math.hypot(nx, ny) || 1;
+    const x = p[0] + (nx / nl) * RIB_NECK * t, y = p[1] + (ny / nl) * RIB_NECK * t;
+    return [x, y, z === null ? height(p[0], p[1]) + 0.08 + 0.12 * Math.sin(Math.PI * t) : z, cum[k], RIB_NECK * t];
+  });
+}
+
+// Two knit columns running along the raglan line, as in a top-down raglan.
+function raglanStrip(sx, w) {
+  const len = Math.hypot(HALF_CHEST - NF[0], Y_ARM - NF[1]);
+  const tx = (NF[0] - HALF_CHEST) / len, ty = (NF[1] - Y_ARM) / len;
+  return grid(4, 40, (i, t) => {
+    const o = (i - 0.5) * 2 * w;
+    const x = HALF_CHEST + tx * len * t - ty * o, y = Y_ARM + ty * len * t + tx * o;
+    return [sx * x, y, height(x, y) + 0.2 * Math.sin(Math.PI * i) + 0.03, sx * o, len * t];
+  });
 }
 
 export class Sweater {
@@ -116,13 +131,13 @@ export class Sweater {
     const s = view.scene;
     s.add(new THREE.HemisphereLight(0xffffff, 0xbfb6a8, 1.25));
     const key = new THREE.DirectionalLight(0xfff6ea, 2.8);
-    key.position.set(-110, 170, 120);
-    key.target.position.set(0, 32, 0);
+    key.position.set(-130, 110, 120);
+    key.target.position.set(0, 31, 0);
     key.castShadow = true;
     key.shadow.mapSize.set(2048, 2048);
-    Object.assign(key.shadow.camera, { left: -75, right: 75, top: 55, bottom: -55, near: 50, far: 400 });
+    Object.assign(key.shadow.camera, { left: -85, right: 85, top: 60, bottom: -60, near: 50, far: 400 });
     key.shadow.bias = -0.0005;
-    key.shadow.normalBias = 0.35;
+    key.shadow.normalBias = 0.12;
     key.shadow.radius = 4;
     s.add(key, key.target);
 
@@ -157,27 +172,51 @@ export class Sweater {
     });
     this.normalMat = new THREE.MeshNormalMaterial({ bumpMap: bumpTex, bumpScale: 1.2 });
 
-    // The garment, in centimetres.
+    // The garment.
     const [stock, rib] = this.tiles.map((t) => t.material);
-    const add = (geometry, material) => {
+    this.stock = stock;
+    const add = (geometry, material, cast = true) => {
       const m = new THREE.Mesh(geometry, material);
-      m.castShadow = m.receiveShadow = true;
+      m.castShadow = cast; m.receiveShadow = true;
       s.add(m);
+      return m;
     };
-    add(torso(RIB_BODY, 61.5, 1, 0.3), stock);
-    add(torso(0, RIB_BODY, 1, 0.3), rib);
-    add(torso(61.5, 61.5 + RIB_NECK, 0.75, 0.3), rib);
+    const table = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), new THREE.MeshStandardMaterial({ color: 0xf1ede7, roughness: 1 }));
+    table.receiveShadow = true;
+    s.add(table);
+
+    add(bodyPanel(RIB_BODY, null, NB, BACK_DROP, 0.2), stock, false);      // back, seen through the neck
+    add(bodyPanel(RIB_BODY, null, NF, FRONT_DROP, null), stock);            // front
+    add(bodyPanel(0, RIB_BODY, NF, 0, null), rib);                          // hem
     for (const sx of [-1, 1]) {
-      add(sleeve(sx, 0, 69 - RIB_CUFF, 1, 0.25), stock);
-      add(sleeve(sx, 69 - RIB_CUFF, 69, 1, 0.25), rib);
+      add(sleevePanel(sx, L_NF, L_CUFF, 60), stock);
+      add(sleevePanel(sx, L_CUFF, SLEEVE, 6), rib);
     }
-    view.setFrame(new THREE.Vector3(0, 33, 0), new THREE.Vector3(0.12, 0.1, 1), 122, 74);
+    const neckline = (neck, drop) => {
+      const pts = [];
+      for (let k = 0; k <= 32; k++) {
+        const sN = (k / 32) * 2 - 1, y = neck[1] - drop * (1 - sN * sN);
+        pts.push([sN * halfWidth(y, neck), y]);
+      }
+      return pts;
+    };
+    const front = neckline(NF, FRONT_DROP);
+    add(collar(neckline(NB, BACK_DROP), 0.27), rib, false);
+    add(collar([[-NB[0], NB[1]], ...front, [NB[0], NB[1]]], null), rib);
+    this.strips = [-1, 1].map((sx) => add(new THREE.BufferGeometry(), stock));
+    this.gauge = 0;
+    view.setFrame(new THREE.Vector3(0, 31, 0), new THREE.Vector3(0, -0.45, 1), 150, 70,
+      { minAzimuthAngle: -1.3, maxAzimuthAngle: 1.3, minPolarAngle: 0.3, maxPolarAngle: 2.85 });
   }
 
   update(spec) {
     const renderer = this.view.renderer;
     const lin = new THREE.Color().setRGB(spec.avg[0] / 255, spec.avg[1] / 255, spec.avg[2] / 255, THREE.SRGBColorSpace);
     const w = 10 / spec.weight.gauge; // stitch width in cm
+    if (spec.weight.gauge !== this.gauge) {
+      this.gauge = spec.weight.gauge;
+      this.strips.forEach((m, i) => { m.geometry.dispose(); m.geometry = raglanStrip(i ? 1 : -1, w); });
+    }
     for (const t of this.tiles) {
       this.bakeMesh.geometry = t.knit.geometry;
       this.colorMat.uniforms.zLo.value = t.knit.zMin * 0.8;

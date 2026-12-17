@@ -5,6 +5,7 @@ import { buildYarn, yarnMaterial } from './yarn.js';
 import { View } from './view.js';
 import { Swatch } from './swatch.js';
 import { Sweater } from './sweater.js';
+import { Ball } from './ball.js';
 
 const MAX_FIBERS = 8;
 const STORE = 'heather.saved';
@@ -227,7 +228,7 @@ window.addEventListener('hashchange', () => {
 // ---------- 3D
 
 const small = window.matchMedia('(max-width: 860px)').matches || (navigator.deviceMemory && navigator.deviceMemory <= 4);
-let views = null, yarnMesh, swatch, sweater, colorTex, bumpTex;
+let views = null, yarnMesh, swatch, sweater, ball, colorTex, bumpTex;
 const colorCanvas = el('canvas', { width: TW, height: TH });
 const bumpCanvas = el('canvas', { width: TW, height: TH });
 
@@ -235,6 +236,7 @@ function init3d() {
   const box = (name) => document.querySelector(`.view[data-view=${name}] .canvas`);
   views = {
     yarn: new View(box('yarn'), { fov: 26, near: 0.5, far: 80 }),
+    ball: new View(box('ball'), { fov: 26, near: 0.5, far: 80, shadows: true }),
     swatch: new View(box('swatch'), { fov: 26, near: 1, far: 300, shadows: true }),
     sweater: new View(box('sweater'), { fov: 26, near: 10, far: 2000, shadows: true }),
   };
@@ -254,6 +256,7 @@ function init3d() {
   views.yarn.scene.add(yarnMesh);
   views.yarn.setFrame(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0.25, 0.22, 1), 0.1, 4.6);
 
+  ball = new Ball(views.ball, colorTex, bumpTex);
   swatch = new Swatch(views.swatch, colorTex, bumpTex);
   sweater = new Sweater(views.sweater, colorTex, bumpTex, { tileSize: small ? 1024 : 2048 });
 
@@ -276,11 +279,12 @@ function apply() {
   paintYarn(spec, colorCanvas, bumpCanvas);
   colorTex.needsUpdate = bumpTex.needsUpdate = true;
 
-  const built = buildYarn(spec, { maxFibers: small ? 1400 : 3000 });
+  const built = buildYarn(spec, { maxFibers: small ? 2500 : 7000 });
   yarnMesh.geometry.dispose();
   yarnMesh.geometry = built.geometry;
   views.yarn.invalidate();
 
+  ball.update(spec);
   swatch.update(spec);
   sweater.update(spec);
 
@@ -288,7 +292,8 @@ function apply() {
   const w = spec.weight;
   meta('yarn', `${state.ply === 1 ? 'Singles' : state.ply + '-ply'} ${w.name.toLowerCase()} · about ${w.dia} mm · ${built.fibers.toLocaleString('en')} fibers drawn`);
   meta('swatch', `10 × 10 cm · ${w.gauge} sts × ${Math.round(w.gauge * ROW_RATIO)} rows · garter border`);
-  meta('sweater', 'Raglan pullover · 2×2 rib');
+  meta('ball', 'hand-wound');
+  meta('sweater', 'Raglan pullover, laid flat · 2×2 rib');
   history.replaceState(null, '', '#' + encode(state));
 }
 

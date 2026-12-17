@@ -97,7 +97,7 @@ export function buildKnit({
 
 // Short loose fibers standing off the fabric surface.
 export function buildHairs(knit, count, spec, seed = 5) {
-  const rng = mulberry32(seed), SEG = 3;
+  const rng = mulberry32(seed), SEG = 5;
   const pos = new Float32Array(count * SEG * 6), col = new Float32Array(count * SEG * 6);
   const c = new THREE.Color();
   let o = 0;
@@ -107,11 +107,11 @@ export function buildHairs(knit, count, spec, seed = 5) {
     let dx = rng() * 2 - 1, dy = rng() * 2 - 1, dz = rng() * 1.2 - 0.1;
     const dl = Math.hypot(dx, dy, dz) || 1; dx /= dl; dy /= dl; dz /= dl;
     let x = path[p] + dx * knit.r * 0.9, y = path[p + 1] + dy * knit.r * 0.9, z = path[p + 2] + dz * knit.r * 0.9;
-    const len = knit.r * (0.5 + 1.6 * rng()) / SEG;
+    const len = knit.r * (1 + 3 * rng()) / SEG;
     const rgb = spec.colors[pick(spec.cum, rng())].rgb;
-    c.setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, THREE.SRGBColorSpace);
+    c.setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, THREE.SRGBColorSpace).multiplyScalar(1.2);
     for (let s = 0; s < SEG; s++) {
-      dx += (rng() - 0.5) * 0.9; dy += (rng() - 0.5) * 0.9; dz += (rng() - 0.5) * 0.6;
+      dx += (rng() - 0.5) * 1.3; dy += (rng() - 0.5) * 1.3; dz += (rng() - 0.62) * 0.7;
       const l = Math.hypot(dx, dy, dz) || 1;
       const nx = x + (dx / l) * len, ny = y + (dy / l) * len, nz = z + (dz / l) * len;
       pos.set([x, y, z, nx, ny, nz], o);
